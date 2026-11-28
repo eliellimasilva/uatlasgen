@@ -10,7 +10,7 @@ The project is being developed around a simple workflow:
 2. Pack multiple images into a new texture atlas.
 3. Extract the original elements from an atlas using its manifest.
 
-> **Development status:** uAtlasGen is under active development. The command-line interface and manifest format described here define the planned workflow and may change as the implementation evolves. The repository currently contains the initial Python package scaffold; the image-processing commands are not implemented yet.
+ > **Development status:** uAtlasGen is under active development. The `create` command is implemented. The `collage` and `crop` commands are currently CLI placeholders and will be implemented in subsequent stages.
 
 ## Planned features
 
@@ -41,11 +41,9 @@ The planned CLI is organized into three subcommands.
 
 ### `create`
 
-Analyze an image and identify connected non-transparent regions. Each detected component receives a unique color in the generated color map.
+**Implemented.** Analyze an image and identify connected non-transparent regions. Each detected component receives a unique RGB color in the generated RGBA color map. Original alpha values are preserved within detected regions. The command also writes a JSON component manifest.
 
-The command also writes a JSON manifest describing the detected components.
-
-Planned usage:
+Usage:
 
 ```bash
 uatlasgen create input.png output_colormap.png
@@ -55,10 +53,10 @@ Optional arguments:
 
 | Option | Description |
 | --- | --- |
-| `-m, --manifest` | Output manifest path. |
-| `--threshold` | Alpha threshold used to determine whether a pixel belongs to a component. |
-| `--connectivity` | Pixel connectivity: `4` or `8`. |
-| `--background` | Optional color-map background color in hexadecimal RGB notation. |
+| `-m, --manifest` | Output manifest path. Defaults to the output image path with a `.json` extension. |
+| `--threshold` | Alpha values less than or equal to this value are treated as transparent. Default: `0`. |
+| `--connectivity` | Pixel connectivity: `4` or `8`. Default: `8`. |
+| `--background` | Optional color-map background in hexadecimal RGB notation (`RRGGBB`). Without it, the background is transparent. |
 
 A component is a group of pixels connected according to the selected connectivity rule. This is transparency-based connected-component detection, not semantic object recognition: touching objects may be detected as one component.
 
@@ -227,7 +225,7 @@ cd uatlasgen
 python -m pip install -e .
 ```
 
-This installs the package metadata, the Pillow dependency, and the `uatlasgen` console entry point. The image-processing commands are still under development.
+This installs the package metadata, the Pillow dependency, and the `uatlasgen` console entry point. The `create` command is ready to use; `collage` and `crop` are still under development.
 
 For dependency-only installation:
 
@@ -247,10 +245,19 @@ uatlasgen/
     └── uatlasgen/
         ├── __init__.py
         ├── __main__.py
-        └── cli.py
+        ├── cli.py
+        ├── commands/
+        │   └── create.py
+        ├── core/
+        │   ├── components.py
+        │   └── manifest.py
+        └── imaging/
+            └── colormap.py
 ```
 
 ## Development
+
+Run the automated tests with `python -m pytest` after installing the development dependencies (`python -m pip install -e ".[dev]"`).
 
 The project is being developed incrementally. The current design prioritizes:
 
