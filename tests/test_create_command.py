@@ -72,3 +72,28 @@ def test_detailed_fixture_is_readable_and_has_multiple_regions():
     image = Image.open(ASSETS / "foliage_fruit.png").convert("RGBA")
     assert image.size == (320, 240)
     assert image.getchannel("A").getbbox() is not None
+
+
+import pytest
+from uatlasgen.imaging.io import open_image
+
+
+@pytest.mark.parametrize("sample_name", ["foliage_10.jxl", "foliage_100.jxl", "foliage_110.jxl"])
+def test_jxl_samples_decode_with_alpha(sample_name):
+    sample = Path(__file__).parents[1] / "samples" / "texture.ninja" / sample_name
+    with open_image(sample) as image:
+        assert image.format == "JXL"
+        assert "A" in image.getbands()
+        assert image.width > 0 and image.height > 0
+
+
+def test_create_accepts_jxl_input_and_preserves_alpha(tmp_path, monkeypatch):
+    source = Path(__file__).parents[1] / "samples" / "texture.ninja" / "foliage_10.jxl"
+    output = tmp_path / "foliage_colormap.png"
+    with open_image(source) as original:
+        original_alpha = original.convert("RGBA").getchannel("A").tobytes()
+    run_create(monkeypatch, source, output)
+    with Image.open(output) as result:
+        result_alpha = result.convert("RGBA").getchannel("A").tobytes()
+    assert result_alpha == original_alpha
+    assert output.with_suffix(".json").is_file()
