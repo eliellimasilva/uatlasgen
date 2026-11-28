@@ -10,7 +10,7 @@ The project is being developed around a simple workflow:
 2. Pack multiple images into a new texture atlas.
 3. Extract the original elements from an atlas using its manifest.
 
-> **Development status:** uAtlasGen is under active development. The command-line interface and manifest format described here define the planned workflow and may change as the implementation evolves. Features should not be considered available until implemented and documented as such.
+> **Development status:** uAtlasGen is under active development. The command-line interface and manifest format described here define the planned workflow and may change as the implementation evolves. The repository currently contains the initial Python package scaffold; the image-processing commands are not implemented yet.
 
 ## Planned features
 
@@ -219,15 +219,36 @@ Bounds are expressed in atlas pixel coordinates. The width and height describe t
 
 ## Installation
 
-The initial Python prototype uses [Pillow](https://python-pillow.org/) for image loading, manipulation, and PNG output.
-
-Install the dependency with:
+Clone the repository and install it in editable mode:
 
 ```bash
-python -m pip install Pillow
+git clone https://github.com/ghxsthmodder/uatlasgen.git
+cd uatlasgen
+python -m pip install -e .
 ```
 
-The command-line package and installation procedure will be documented here when the project packaging is implemented.
+This installs the package metadata, the Pillow dependency, and the `uatlasgen` console entry point. The image-processing commands are still under development.
+
+For dependency-only installation:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+## Project structure
+
+```text
+uatlasgen/
+├── pyproject.toml
+├── requirements.txt
+├── README.md
+├── LICENSE
+└── src/
+    └── uatlasgen/
+        ├── __init__.py
+        ├── __main__.py
+        └── cli.py
+```
 
 ## Development
 
