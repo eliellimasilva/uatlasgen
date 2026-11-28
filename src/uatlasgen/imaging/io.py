@@ -9,15 +9,15 @@ from PIL import Image
 ImagePath = Union[str, Path]
 
 
-def open_image(path: ImagePath):
+def open_image(path: ImagePath) -> Image.Image:
     """Open an image, registering the JPEG XL Pillow plugin when needed."""
     source = Path(path)
     if source.suffix.lower() == ".jxl":
         try:
-            import pillow_jxl  # noqa: F401  Registers JPEG XL with Pillow.
-        except ImportError as exc:
+            import jxlpy.JXLImagePlugin  # noqa: F401  Registers JPEG XL with Pillow.
+        except (ImportError, OSError) as exc:
             raise RuntimeError(
-                "JPEG XL support is unavailable. Install uatlasgen with its "
-                "declared dependencies or run: python -m pip install pillow-jxl-plugin"
+                "JPEG XL support is unavailable. Install uAtlasGen with its "
+                "declared dependencies or run: python -m pip install jxlpy"
             ) from exc
     return Image.open(source)

@@ -225,7 +225,7 @@ cd uatlasgen
 python -m pip install -e .
 ```
 
-This installs the package metadata, Pillow, the JPEG XL Pillow plugin, and the `uatlasgen` console entry point. The `create` command is ready to use; `collage` and `crop` are still under development.
+This installs the package metadata, Pillow, JXLPy, and the `uatlasgen` console entry point. The `create` command is ready to use; `collage` and `crop` are still under development.
 
 For dependency-only installation:
 
@@ -233,7 +233,9 @@ For dependency-only installation:
 python -m pip install -r requirements.txt
 ```
 
-JPEG XL decoding is provided by the third-party `pillow-jxl-plugin` package, which registers JPEG XL support with Pillow. The `create` command accepts `.jxl` input directly and preserves its decoded alpha channel in the generated color map. PNG remains the default output format recommended for interoperability. The plugin is distributed under GPL-3.0-or-later; review its license terms when redistributing uAtlasGen together with this dependency. On Android/Termux, a compatible prebuilt wheel may not be available; building the plugin from source requires a Rust toolchain.
+JPEG XL decoding is provided by [JXLPy](https://github.com/olokelo/jxlpy), which supplies a Pillow plugin. uAtlasGen registers the plugin when opening a `.jxl` input, so no separate conversion step is required. The `create` command preserves the decoded alpha channel in its generated color map. PNG remains the default output format recommended for interoperability.
+
+JXLPy is distributed under the MIT license. Its Pillow plugin is documented as partially supported and the project is still in alpha, so test it with the JPEG XL files used in your workflow. On Android/Termux, installation may depend on the availability of a compatible package build and the `libjxl` native library.
 
 ## Project structure
 
