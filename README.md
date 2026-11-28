@@ -88,7 +88,9 @@ The two input modes are mutually exclusive. Recursive discovery is only availabl
 
 When `--size` is omitted, the packer searches power-of-two bin dimensions and selects the smallest-area candidate it can pack into. When `--size` is supplied, those dimensions are maximum limits. In both cases, the resulting PNG is trimmed to the occupied bounds, including the requested outer padding. Consequently, the final atlas dimensions can be smaller and need not be powers of two.
 
-Edge extrusion replicates the outermost pixel rows, columns, and corners into reserved padding to reduce texture bleeding during filtering and mipmapping. Set `--padding` to at least the desired `--extrude` amount. Extrusion is disabled by default.\n\nThe packing core uses the MaxRects algorithm with the Best Short Side Fit heuristic. It is independent of Pillow and supports optional 90-degree rotation, padding on all four sides, and filling-position tie-break preferences. If the supplied maximum dimensions cannot fit every image, the command fails rather than dropping any input.
+Edge extrusion replicates the outermost pixel rows, columns, and corners into reserved padding to reduce texture bleeding during filtering and mipmapping. Set `--padding` to at least the desired `--extrude` amount. Extrusion is disabled by default.
+
+The packing core uses the MaxRects algorithm with the Best Short Side Fit heuristic. It is independent of Pillow and supports optional 90-degree rotation, padding on all four sides, and filling-position tie-break preferences. If the supplied maximum dimensions cannot fit every image, the command fails rather than dropping any input.
 
 ### Atlas manifest
 
@@ -135,7 +137,23 @@ Extract each element using its manifest bounds and reverse any recorded clockwis
 uatlasgen crop vegetation_atlas.png --manifest vegetation_atlas.json --output-dir extracted/
 ```
 
-The manifest defaults to the atlas filename with a `.json` extension, and the output directory defaults to `cropped/`.\n\n## `preview`\n\nRender an annotated copy of an atlas. Each element receives a colored rectangle and, by default, a label containing its index and source filename.\n\n```bash\nuatlasgen preview vegetation_atlas.png\nuatlasgen preview vegetation_atlas.png --output debug/vegetation_preview.png\nuatlasgen preview vegetation_atlas.png --no-labels\n```\n\n| Option | Description |\n| --- | --- |\n| `-m, --manifest` | Atlas manifest; defaults to the atlas path with `.json`. |\n| `-o, --output` | Output PNG path; defaults to `<atlas>.preview.png`. |\n| `--no-labels` | Draw bounds without text labels. |
+The manifest defaults to the atlas filename with a `.json` extension, and the output directory defaults to `cropped/`.
+
+## `preview`
+
+Render an annotated copy of an atlas. Each element receives a colored rectangle and, by default, a label containing its index and source filename.
+
+```bash
+uatlasgen preview vegetation_atlas.png
+uatlasgen preview vegetation_atlas.png --output debug/vegetation_preview.png
+uatlasgen preview vegetation_atlas.png --no-labels
+```
+
+| Option | Description |
+| --- | --- |
+| `-m, --manifest` | Atlas manifest; defaults to the atlas path with `.json`. |
+| `-o, --output` | Output PNG path; defaults to `<atlas>.preview.png`. |
+| `--no-labels` | Draw bounds without text labels. |
 
 ## Project structure
 
