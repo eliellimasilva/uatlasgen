@@ -7,8 +7,9 @@ uAtlasGen is a command-line tool for analyzing image components, generating text
 ## Current status
 
 - `create`: implemented.
-- `collage`: input discovery, MaxRects packing, atlas composition, and JSON manifest generation implemented.
+- `collage`: input discovery, MaxRects packing, atlas composition, edge extrusion, and JSON manifest generation implemented.
 - `crop`: manifest-driven PNG extraction with rotation reversal implemented.
+- `preview`: annotated atlas preview with element bounds and labels implemented.
 
 ## Workflow
 
@@ -76,7 +77,8 @@ uatlasgen collage -d ./vegetation/ -r -o vegetation_atlas.png
 | `-r, --recursive` | Search nested directories; requires `--directory`. |
 | `-o, --output-atlas` | Output atlas PNG path. |
 | `-f, --filling-position` | `0`/`left-to-right`, `1`/`right-to-left`, `2`/`top-to-bottom`, or `3`/`bottom-to-top`. |
-| `-p, --padding` | Transparent spacing reserved around every image. Default: `0`. |
+| `-p, --padding` | Spacing reserved around every image. Default: `0`. |
+| `-e, --extrude` | Replicate edge pixels into reserved padding; cannot exceed `--padding`. Default: `0`. |
 | `-a, --allow-rotation` | Allow 90-degree clockwise rotation. |
 | `-s, --size` | Maximum atlas dimensions in `WIDTHxHEIGHT` format. |
 
@@ -84,18 +86,18 @@ The two input modes are mutually exclusive. Recursive discovery is only availabl
 
 When `--size` is omitted, the packer searches power-of-two bin dimensions and selects the smallest-area candidate it can pack into. When `--size` is supplied, those dimensions are maximum limits. In both cases, the resulting PNG is trimmed to the occupied bounds, including the requested outer padding. Consequently, the final atlas dimensions can be smaller and need not be powers of two.
 
-The packing core uses the MaxRects algorithm with the Best Short Side Fit heuristic. It is independent of Pillow and supports optional 90-degree rotation, padding on all four sides, and filling-position tie-break preferences. If the supplied maximum dimensions cannot fit every image, the command fails rather than dropping any input.
+Edge extrusion replicates the outermost pixel rows, columns, and corners into reserved padding to reduce texture bleeding during filtering and mipmapping. Set `--padding` to at least the desired `--extrude` amount. Extrusion is disabled by default.\n\nThe packing core uses the MaxRects algorithm with the Best Short Side Fit heuristic. It is independent of Pillow and supports optional 90-degree rotation, padding on all four sides, and filling-position tie-break preferences. If the supplied maximum dimensions cannot fit every image, the command fails rather than dropping any input.
 
 ### Atlas manifest
 
-The JSON manifest contains the atlas filename and dimensions, padding, packing settings, and an element entry for each source image. Each element records its source filename, atlas bounds, and clockwise rotation in degrees. Bounds describe the packed image rectangle after rotation and exclude padding.
+The JSON manifest contains the atlas filename and dimensions, padding, packing settings, and an element entry for each source image. Each element records its source filename, original dimensions (`source_size`), atlas bounds, normalized UV rectangle (`uv`), and clockwise rotation in degrees. Bounds describe the packed image rectangle after rotation and exclude padding. The UV values are derived from the final atlas dimensions.
 
 Example:
 
 ```json
 {
   "format": "uAtlasGen.AtlasManifest",
-  "version": "1.0",
+  "version": "1.1",
   "type": "texture-atlas",
   "atlas": {
     "file": "vegetation_atlas.png",
@@ -128,7 +130,7 @@ Extract each element using its manifest bounds and reverse any recorded clockwis
 uatlasgen crop vegetation_atlas.png --manifest vegetation_atlas.json --output-dir extracted/
 ```
 
-The manifest defaults to the atlas filename with a `.json` extension, and the output directory defaults to `cropped/`.
+The manifest defaults to the atlas filename with a `.json` extension, and the output directory defaults to `cropped/`.\n\n## `preview`\n\nRender an annotated copy of an atlas. Each element receives a colored rectangle and, by default, a label containing its index and source filename.\n\n```bash\nuatlasgen preview vegetation_atlas.png\nuatlasgen preview vegetation_atlas.png --output debug/vegetation_preview.png\nuatlasgen preview vegetation_atlas.png --no-labels\n```\n\n| Option | Description |\n| --- | --- |\n| `-m, --manifest` | Atlas manifest; defaults to the atlas path with `.json`. |\n| `-o, --output` | Output PNG path; defaults to `<atlas>.preview.png`. |\n| `--no-labels` | Draw bounds without text labels. |
 
 ## Project structure
 
