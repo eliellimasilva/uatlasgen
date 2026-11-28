@@ -233,7 +233,7 @@ For dependency-only installation:
 python -m pip install -r requirements.txt
 ```
 
-JPEG XL decoding is provided by `pillow-jxl-plugin`, which registers JPEG XL support with Pillow. The `create` command accepts `.jxl` input directly and preserves its decoded alpha channel in the generated color map. PNG remains the default output format recommended for interoperability.
+JPEG XL decoding is provided by the third-party `pillow-jxl-plugin` package, which registers JPEG XL support with Pillow. The `create` command accepts `.jxl` input directly and preserves its decoded alpha channel in the generated color map. PNG remains the default output format recommended for interoperability. The plugin is distributed under GPL-3.0-or-later; review its license terms when redistributing uAtlasGen together with this dependency. On Android/Termux, a compatible prebuilt wheel may not be available; building the plugin from source requires a Rust toolchain.
 
 ## Project structure
 
