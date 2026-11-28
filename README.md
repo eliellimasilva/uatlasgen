@@ -64,28 +64,64 @@ A component is a group of pixels connected according to the selected connectivit
 
 ### `collage`
 
-Pack multiple input images into a single texture atlas.
+Pack multiple input images into a single texture atlas. Images can be supplied explicitly as file paths or discovered inside a directory.
 
-Planned usage:
+#### Explicit image paths
+
+Use `-i, --images` to provide one or more input images:
 
 ```bash
 uatlasgen collage \
     -i leaf_01.png leaf_02.png fruit_01.png \
+    -o vegetation_atlas.png
+```
+
+#### Directory input
+
+Use `-d, --directory` to collect images from a directory:
+
+```bash
+uatlasgen collage \
+    -d ./vegetation/ \
+    -o vegetation_atlas.png
+```
+
+Add `-r, --recursive` to include images from nested subdirectories:
+
+```bash
+uatlasgen collage \
+    -d ./vegetation/ \
+    -r \
+    -o vegetation_atlas.png
+```
+
+The recursive option is only valid together with `--directory`. It does not apply to explicitly listed files supplied through `--images`. The `--images` and `--directory` input modes are alternatives and should not be used together.
+
+#### Collage options
+
+| Option | Description |
+| --- | --- |
+| `-i, --images` | One or more input image paths. |
+| `-d, --directory` | Directory from which input images are collected. |
+| `-r, --recursive` | Search for images in nested directories. Requires `--directory`. |
+| `-o, --output-atlas` | Output atlas image path. |
+| `-f, --filling-position` | Preferred packing direction. |
+| `-p, --padding` | Padding between packed elements. |
+| `-a, --allow-rotation` | Allow elements to be rotated by 90 degrees to improve space utilization. |
+| `-s, --size` | Atlas dimensions in `WIDTHxHEIGHT` format. |
+
+#### Complete example
+
+```bash
+uatlasgen collage \
+    -d ./vegetation/ \
+    -r \
     -o vegetation_atlas.png \
     -f left-to-right \
     -p 4 \
     -a \
     -s 1024x1024
 ```
-
-| Option | Description |
-| --- | --- |
-| `-i, --images` | One or more input image paths. |
-| `-o, --output-atlas` | Output atlas image path. |
-| `-f, --filling-position` | Preferred packing direction. |
-| `-p, --padding` | Padding between packed elements. |
-| `-a, --allow-rotation` | Allow elements to be rotated by 90 degrees to improve space utilization. |
-| `-s, --size` | Atlas dimensions in `WIDTHxHEIGHT` format. |
 
 #### Filling position
 
