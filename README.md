@@ -257,7 +257,7 @@ uatlasgen/
 
 ## Development
 
-Run the automated tests with `python -m pytest` after installing the development dependencies (`python -m pip install -e ".[dev]"`).
+Install the development dependencies with `python -m pip install -e ".[dev]"`, then run `python -m pytest`. The suite uses small deterministic PNG fixtures covering component separation, 4/8 connectivity, alpha thresholds, output alpha preservation, custom manifests, and background colors.
 
 The project is being developed incrementally. The current design prioritizes:
 
