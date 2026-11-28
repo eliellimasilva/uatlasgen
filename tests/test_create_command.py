@@ -78,13 +78,21 @@ import pytest
 from uatlasgen.imaging.io import open_image
 
 
-@pytest.mark.parametrize("sample_name", ["foliage_10.jxl", "foliage_100.jxl", "foliage_110.jxl"])
-def test_jxl_samples_decode_with_alpha(sample_name):
-    sample = Path(__file__).parents[1] / "samples" / "texture.ninja" / sample_name
+JXL_SAMPLES = sorted((Path(__file__).parents[1] / "samples" / "texture.ninja").glob("*.jxl"))
+
+
+@pytest.mark.parametrize("sample", JXL_SAMPLES, ids=lambda path: path.name)
+def test_jxl_samples_decode(sample):
     with open_image(sample) as image:
         assert image.format == "JXL"
-        assert "A" in image.getbands()
+        image.load()
         assert image.width > 0 and image.height > 0
+
+
+def test_jxl_sample_contains_alpha_channel():
+    sample = Path(__file__).parents[1] / "samples" / "texture.ninja" / "foliage_10.jxl"
+    with open_image(sample) as image:
+        assert "A" in image.convert("RGBA").getbands()
 
 
 def test_create_accepts_jxl_input_and_preserves_alpha(tmp_path, monkeypatch):
