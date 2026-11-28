@@ -105,10 +105,10 @@ def pack_rectangles(rectangles: Iterable[Rectangle], bin_width: int, bin_height:
             raise ValueError("rectangle dimensions must be positive")
         if item.width + 2 * padding > bin_width and (
                 not allow_rotation or item.height + 2 * padding > bin_width):
-            raise ValueError("rectangle %r is wider than the bin" % (item.id,))
+            raise ValueError("could not fit rectangle %r: wider than the bin" % (item.id,))
         if item.height + 2 * padding > bin_height and (
                 not allow_rotation or item.width + 2 * padding > bin_height):
-            raise ValueError("rectangle %r is taller than the bin" % (item.id,))
+            raise ValueError("could not fit rectangle %r: taller than the bin" % (item.id,))
 
     free_rectangles = [_FreeRectangle(0, 0, bin_width, bin_height)]
     placements = {}
