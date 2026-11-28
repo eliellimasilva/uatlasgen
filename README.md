@@ -21,7 +21,7 @@ The project is being developed around a simple workflow:
 - Configurable atlas packing direction and padding.
 - Optional 90-degree element rotation to improve space utilization.
 - Manifest-based extraction, including restoration of each element's original orientation.
-- PNG input and output in the initial implementation.
+- PNG and JPEG XL (`.jxl`) input support, including alpha-channel preservation; PNG output.
 
 ## Workflow
 
@@ -43,7 +43,7 @@ The planned CLI is organized into three subcommands.
 
 **Implemented.** Analyze an image and identify connected non-transparent regions. Each detected component receives a unique RGB color in the generated RGBA color map. Original alpha values are preserved within detected regions. The command also writes a JSON component manifest.
 
-Usage:
+Usage (PNG or JPEG XL input):
 
 ```bash
 uatlasgen create input.png output_colormap.png
@@ -225,13 +225,15 @@ cd uatlasgen
 python -m pip install -e .
 ```
 
-This installs the package metadata, the Pillow dependency, and the `uatlasgen` console entry point. The `create` command is ready to use; `collage` and `crop` are still under development.
+This installs the package metadata, Pillow, the JPEG XL Pillow plugin, and the `uatlasgen` console entry point. The `create` command is ready to use; `collage` and `crop` are still under development.
 
 For dependency-only installation:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
+
+JPEG XL decoding is provided by `pillow-jxl-plugin`, which registers JPEG XL support with Pillow. The `create` command accepts `.jxl` input directly and preserves its decoded alpha channel in the generated color map. PNG remains the default output format recommended for interoperability.
 
 ## Project structure
 
@@ -257,7 +259,7 @@ uatlasgen/
 
 ## Development
 
-Install the development dependencies with `python -m pip install -e ".[dev]"`, then run `python -m pytest`. The suite uses small deterministic PNG fixtures covering component separation, 4/8 connectivity, alpha thresholds, output alpha preservation, custom manifests, and background colors.
+Install the development dependencies with `python -m pip install -e ".[dev]"`, then run `python -m pytest`. The suite uses small deterministic PNG fixtures and JPEG XL samples from `samples/texture.ninja/`, covering component separation, 4/8 connectivity, alpha thresholds, output alpha preservation, custom manifests, background colors, and JXL decoding.
 
 The project is being developed incrementally. The current design prioritizes:
 
