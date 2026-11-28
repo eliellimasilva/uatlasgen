@@ -19,6 +19,8 @@ Input images
     +-- create  --> Color map + component manifest
     |
     +-- collage --> Texture atlas + atlas manifest
+                       |           |
+                       |           +-- preview --> Annotated atlas image
                        |
                        +-- crop --> Individual image elements
 ```
@@ -103,7 +105,8 @@ Example:
     "file": "vegetation_atlas.png",
     "width": 512,
     "height": 256,
-    "padding": 2
+    "padding": 2,
+    "extrude": 0
   },
   "settings": {
     "filling_position": 0,
@@ -115,7 +118,9 @@ Example:
     {
       "id": 1,
       "source": "leaf_01.png",
+      "source_size": {"width": 128, "height": 64},
       "bounds": {"x": 2, "y": 2, "width": 128, "height": 64},
+      "uv": {"x": 0.00390625, "y": 0.0078125, "width": 0.25, "height": 0.25},
       "rotation": 0
     }
   ]
