@@ -6,6 +6,9 @@ from pathlib import Path
 from PIL import Image
 
 from uatlasgen.cli import main
+from uatlasgen.imaging.io import open_image
+
+import pytest
 
 ASSETS = Path(__file__).parent / "assets"
 
@@ -74,10 +77,6 @@ def test_detailed_fixture_is_readable_and_has_multiple_regions():
     assert image.getchannel("A").getbbox() is not None
 
 
-import pytest
-from uatlasgen.imaging.io import open_image
-
-
 JXL_SAMPLES = sorted((Path(__file__).parents[1] / "samples" / "texture.ninja").glob("*.jxl"))
 
 
@@ -92,7 +91,8 @@ def test_jxl_samples_decode(sample):
 def test_jxl_sample_contains_alpha_channel():
     sample = Path(__file__).parents[1] / "samples" / "texture.ninja" / "foliage_10.jxl"
     with open_image(sample) as image:
-        assert "A" in image.convert("RGBA").getbands()
+        assert "A" in image.getbands()
+        assert image.getchannel("A").getextrema()[0] < 255
 
 
 def test_create_accepts_jxl_input_and_preserves_alpha(tmp_path, monkeypatch):
