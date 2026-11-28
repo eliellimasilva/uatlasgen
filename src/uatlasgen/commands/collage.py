@@ -100,12 +100,11 @@ def _pack_auto(rectangles, padding, allow_rotation, filling_position):
     min_height = max(min(item.width, item.height) + 2 * padding
                      if allow_rotation else item.height + 2 * padding
                      for item in rectangles)
-    widths = []
+    widths, heights = [], []
     value = _power_of_two_at_least(min_width)
     while value <= MAX_AUTO_DIMENSION:
         widths.append(value)
         value *= 2
-    heights = []
     value = _power_of_two_at_least(min_height)
     while value <= MAX_AUTO_DIMENSION:
         heights.append(value)
@@ -135,9 +134,10 @@ def compose_atlas(paths, output_path, padding=0, allow_rotation=False,
     if not paths:
         raise ValueError("at least one input image is required")
     output_path = Path(output_path)
+    if output_path.suffix.lower() != ".png":
+        raise ValueError("output atlas must use the .png extension")
     output_resolved = output_path.resolve()
-    loaded = []
-    rectangles = []
+    loaded, rectangles = [], []
     for index, path in enumerate(paths, start=1):
         source_path = Path(path)
         if source_path.resolve() == output_resolved:
@@ -159,8 +159,7 @@ def compose_atlas(paths, output_path, padding=0, allow_rotation=False,
     placement_by_id = {item.id: item for item in placements}
     atlas_width = max(item.x + item.width + padding for item in placements)
     atlas_height = max(item.y + item.height + padding for item in placements)
-    atlas_width = min(atlas_width, bin_width)
-    atlas_height = min(atlas_height, bin_height)
+    atlas_width, atlas_height = min(atlas_width, bin_width), min(atlas_height, bin_height)
     atlas = Image.new("RGBA", (atlas_width, atlas_height), (0, 0, 0, 0))
     elements = []
     for index, source_path, image in loaded:
@@ -171,27 +170,20 @@ def compose_atlas(paths, output_path, padding=0, allow_rotation=False,
         elements.append({
             "id": index,
             "source": source_path.name,
-            "bounds": {
-                "x": placement.x, "y": placement.y,
-                "width": placement.width, "height": placement.height,
-            },
+            "bounds": {"x": placement.x, "y": placement.y,
+                       "width": placement.width, "height": placement.height},
             "rotation": placement.rotation,
         })
 
     manifest_path = output_path.with_suffix(".json")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
     atlas.save(output_path, format="PNG")
     manifest = {
         "format": "uAtlasGen.AtlasManifest",
         "version": "1.0",
         "type": "texture-atlas",
-        "atlas": {
-            "file": output_path.name,
-            "width": atlas_width,
-            "height": atlas_height,
-            "padding": padding,
-        },
+        "atlas": {"file": output_path.name, "width": atlas_width,
+                  "height": atlas_height, "padding": padding},
         "settings": {
             "filling_position": filling_position,
             "allow_rotation": bool(allow_rotation),
