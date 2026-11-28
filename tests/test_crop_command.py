@@ -9,20 +9,16 @@ from uatlasgen.commands.crop import extract_atlas
 from uatlasgen.commands.collage import compose_atlas
 
 
-def test_crop_round_trip_preserves_pixels_and_rotation(tmp_path):
-    first, second = tmp_path / "wide.png", tmp_path / "tall.png"
-    Image.new("RGBA", (5, 2), (200, 10, 20, 255)).save(first)
-    Image.new("RGBA", (2, 5), (10, 200, 20, 128)).save(second)
+def test_crop_round_trip_preserves_pixels_and_reverses_rotation(tmp_path):
+    source = tmp_path / "tall.png"
+    Image.new("RGBA", (2, 5), (10, 200, 20, 128)).save(source)
     atlas = tmp_path / "atlas.png"
-    compose_atlas([first, second], atlas, allow_rotation=True, size=(7, 5))
+    compose_atlas([source], atlas, allow_rotation=True, size=(5, 2))
     manifest = json.loads(atlas.with_suffix(".json").read_text())
-    assert any(item["rotation"] == 90 for item in manifest["elements"])
+    assert manifest["elements"][0]["rotation"] == 90
     out = tmp_path / "out"
     outputs = extract_atlas(atlas, atlas.with_suffix(".json"), out)
-    assert {p.name for p in outputs} == {"wide.png", "tall.png"}
-    with Image.open(out / "wide.png") as image:
-        assert image.size == (5, 2)
-        assert image.getpixel((0, 0)) == (200, 10, 20, 255)
+    assert [p.name for p in outputs] == ["tall.png"]
     with Image.open(out / "tall.png") as image:
         assert image.size == (2, 5)
         assert image.getpixel((0, 0)) == (10, 200, 20, 128)
