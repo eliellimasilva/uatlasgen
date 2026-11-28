@@ -4,24 +4,11 @@
 
 uAtlasGen is a command-line tool for analyzing image components, generating texture atlases, and extracting individual elements from atlas images.
 
-The project is being developed around a simple workflow:
+## Current status
 
-1. Identify independent image components and create data describing their regions.
-2. Pack multiple images into a new texture atlas.
-3. Extract the original elements from an atlas using its manifest.
-
-> **Development status:** `create` is implemented. The `collage` command now has input discovery and a standalone MaxRects packing engine; atlas image composition and manifest output are the next stage. `crop` remains a placeholder.
-
-## Features
-
-- Connected-component detection using image transparency.
-- Color-map generation and JSON component manifests.
-- PNG and JPEG XL (`.jxl`) image input with alpha preservation.
-- Deterministic image discovery from explicit paths or directories.
-- Recursive directory discovery.
-- MaxRects rectangle packing with Best Short Side Fit.
-- Optional 90-degree clockwise rotation and per-element padding.
-- Four filling-position tie-break preferences.
+- `create`: implemented.
+- `collage`: input discovery, MaxRects packing, atlas composition, and JSON manifest generation implemented.
+- `crop`: CLI placeholder; extraction is the next planned stage.
 
 ## Workflow
 
@@ -35,86 +22,6 @@ Input images
                        +-- crop --> Individual image elements
 ```
 
-## Command-line interface
-
-### `create`
-
-Analyze an image and identify connected non-transparent regions. Each detected component receives a unique RGB color in the generated RGBA color map. Original alpha values are preserved within detected regions. The command also writes a JSON component manifest.
-
-```bash
-uatlasgen create input.png output_colormap.png
-```
-
-Optional arguments:
-
-| Option | Description |
-| --- | --- |
-| `-m, --manifest` | Output manifest path. Defaults to the output image path with a `.json` extension. |
-| `--threshold` | Alpha values less than or equal to this value are treated as transparent. Default: `0`. |
-| `--connectivity` | Pixel connectivity: `4` or `8`. Default: `8`. |
-| `--background` | Optional color-map background in hexadecimal RGB notation (`RRGGBB`). |
-
-This is transparency-based connected-component detection, not semantic object recognition: touching objects may be detected as one component.
-
-### `collage`
-
-The input discovery layer is implemented. It accepts explicit image paths or discovers supported images in a directory. PNG and JPEG XL (`.jxl`) are currently supported.
-
-Explicit files:
-
-```bash
-uatlasgen collage -i leaf_01.png leaf_02.png fruit_01.jxl -o atlas.png
-```
-
-Directory discovery:
-
-```bash
-uatlasgen collage -d ./vegetation/ -o atlas.png
-uatlasgen collage -d ./vegetation/ -r -o atlas.png
-```
-
-| Option | Description |
-| --- | --- |
-| `-i, --images` | One or more input image paths. |
-| `-d, --directory` | Directory from which input images are collected. |
-| `-r, --recursive` | Search nested directories; requires `--directory`. |
-| `-o, --output-atlas` | Output atlas image path. |
-| `-f, --filling-position` | Packing preference: `0`/`left-to-right`, `1`/`right-to-left`, `2`/`top-to-bottom`, or `3`/`bottom-to-top`. |
-| `-p, --padding` | Transparent spacing reserved around each image. Default: `0`. |
-| `-a, --allow-rotation` | Allow 90-degree clockwise rotation. |
-| `-s, --size` | Reserved for atlas dimension configuration; composition is not implemented yet. |
-
-The two input modes are mutually exclusive. Recursive discovery is only available with `--directory`. Directory results are sorted deterministically by path; explicit paths retain the supplied order. Unsupported file extensions and missing files are rejected.
-
-#### Packing engine
-
-The packing core is independent of Pillow and image decoding. It accepts rectangles and a fixed bin size, returning placements in the caller's original input order.
-
-The current implementation uses the MaxRects algorithm with the Best Short Side Fit heuristic. It supports optional 90-degree rotation, padding on all four sides, and the four filling-position values as tie-break preferences. A packing request fails with a clear `ValueError` if any rectangle cannot fit; it does not silently omit elements.
-
-The packing engine is available as a Python API through `uatlasgen.core.packing.maxrects.pack_rectangles`. Atlas image rendering, automatic atlas sizing, and manifest serialization will be integrated in the next stage.
-
-### `crop`
-
-Extract individual elements from an atlas using its manifest. This command is not implemented yet.
-
-Planned usage:
-
-```bash
-uatlasgen crop vegetation_atlas.png --manifest vegetation_atlas.json --output-dir extracted/
-```
-
-Extraction will use each element's atlas bounds and reverse its recorded rotation.
-
-## Manifest
-
-Two manifest roles are planned:
-
-- **Component manifest:** produced by `create`; describes source dimensions and detected components.
-- **Atlas manifest:** produced by `collage`; will describe atlas dimensions, packing settings, source elements, bounds, and rotation.
-
-The atlas manifest schema and automatic atlas dimension behavior will be finalized alongside atlas composition.
-
 ## Installation
 
 ```bash
@@ -124,7 +31,104 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
-JPEG XL decoding is provided by [JXLPy](https://github.com/olokelo/jxlpy), which supplies a Pillow plugin. uAtlasGen registers the plugin when opening a `.jxl` input. JXLPy is distributed under the MIT license, and its Pillow plugin is documented as partially supported. On Android/Termux, installation may depend on the availability of a compatible package build and the `libjxl` native library.
+JPEG XL decoding is provided by [JXLPy](https://github.com/olokelo/jxlpy), which supplies a Pillow plugin. uAtlasGen registers it when opening a `.jxl` input. JXLPy is distributed under the MIT license, and its Pillow plugin is documented as partially supported. On Android/Termux, installation may depend on a compatible package build and the `libjxl` native library.
+
+## `create`
+
+Analyze an image and identify connected non-transparent regions. Each detected component receives a unique RGB color in the generated RGBA color map. Original alpha values are preserved within detected regions. The command also writes a JSON component manifest.
+
+```bash
+uatlasgen create input.png output_colormap.png
+```
+
+Options:
+
+| Option | Description |
+| --- | --- |
+| `-m, --manifest` | Output manifest path. Defaults to the output image path with a `.json` extension. |
+| `--threshold` | Alpha values less than or equal to this value are treated as transparent. Default: `0`. |
+| `--connectivity` | Pixel connectivity: `4` or `8`. Default: `8`. |
+| `--background` | Optional color-map background in hexadecimal RGB notation (`RRGGBB`). |
+
+This is transparency-based connected-component detection, not semantic object recognition.
+
+## `collage`
+
+Pack PNG and JPEG XL images into a transparent PNG atlas. The command writes a JSON manifest next to the atlas using the same filename with a `.json` extension.
+
+Explicit paths:
+
+```bash
+uatlasgen collage -i leaf_01.png leaf_02.png fruit_01.jxl -o vegetation_atlas.png
+```
+
+Directory discovery:
+
+```bash
+uatlasgen collage -d ./vegetation/ -o vegetation_atlas.png
+uatlasgen collage -d ./vegetation/ -r -o vegetation_atlas.png
+```
+
+| Option | Description |
+| --- | --- |
+| `-i, --images` | One or more input image paths. |
+| `-d, --directory` | Directory from which input images are collected. |
+| `-r, --recursive` | Search nested directories; requires `--directory`. |
+| `-o, --output-atlas` | Output atlas PNG path. |
+| `-f, --filling-position` | `0`/`left-to-right`, `1`/`right-to-left`, `2`/`top-to-bottom`, or `3`/`bottom-to-top`. |
+| `-p, --padding` | Transparent spacing reserved around every image. Default: `0`. |
+| `-a, --allow-rotation` | Allow 90-degree clockwise rotation. |
+| `-s, --size` | Maximum atlas dimensions in `WIDTHxHEIGHT` format. |
+
+The two input modes are mutually exclusive. Recursive discovery is only available with `--directory`. Directory results are sorted deterministically; explicit paths retain their supplied order.
+
+When `--size` is omitted, the packer searches power-of-two bin dimensions and selects the smallest-area candidate it can pack into. When `--size` is supplied, those dimensions are maximum limits. In both cases, the resulting PNG is trimmed to the occupied bounds, including the requested outer padding. Consequently, the final atlas dimensions can be smaller and need not be powers of two.
+
+The packing core uses the MaxRects algorithm with the Best Short Side Fit heuristic. It is independent of Pillow and supports optional 90-degree rotation, padding on all four sides, and filling-position tie-break preferences. If the supplied maximum dimensions cannot fit every image, the command fails rather than dropping any input.
+
+### Atlas manifest
+
+The JSON manifest contains the atlas filename and dimensions, padding, packing settings, and an element entry for each source image. Each element records its source filename, atlas bounds, and clockwise rotation in degrees. Bounds describe the packed image rectangle after rotation and exclude padding.
+
+Example:
+
+```json
+{
+  "format": "uAtlasGen.AtlasManifest",
+  "version": "1.0",
+  "type": "texture-atlas",
+  "atlas": {
+    "file": "vegetation_atlas.png",
+    "width": 512,
+    "height": 256,
+    "padding": 2
+  },
+  "settings": {
+    "filling_position": 0,
+    "allow_rotation": true,
+    "max_size": {"width": 1024, "height": 1024},
+    "auto_size": false
+  },
+  "elements": [
+    {
+      "id": 1,
+      "source": "leaf_01.png",
+      "bounds": {"x": 2, "y": 2, "width": 128, "height": 64},
+      "rotation": 0
+    }
+  ]
+}
+```
+
+## `crop`
+
+The extraction command is not implemented yet. Planned usage:
+
+```bash
+uatlasgen crop vegetation_atlas.png --manifest vegetation_atlas.json --output-dir extracted/
+```
+
+It will use manifest bounds and reverse the recorded rotation.
 
 ## Project structure
 
