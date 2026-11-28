@@ -20,6 +20,9 @@ classifiers = [
     "Topic :: Multimedia :: Graphics",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
 [project.scripts]
 uatlasgen = "uatlasgen.cli:main"
 
