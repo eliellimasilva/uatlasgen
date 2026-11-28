@@ -1,15 +1,12 @@
 """Connected-component detection for alpha-masked images."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Union
 
 
 @dataclass(frozen=True)
 class Component:
     """A connected component represented by its pixel indices and bounds."""
-
     id: int
     pixels: tuple[int, ...]
     x: int
@@ -22,9 +19,8 @@ class Component:
         return len(self.pixels)
 
 
-def _neighbors(index: int, width: int, height: int, connectivity: int) -> Iterable[int]:
-    x = index % width
-    y = index // width
+def _neighbors(index: int, width: int, height: int, connectivity: int):
+    x, y = index % width, index // width
     if x > 0:
         yield index - 1
     if x + 1 < width:
@@ -44,13 +40,8 @@ def _neighbors(index: int, width: int, height: int, connectivity: int) -> Iterab
             yield index + width + 1
 
 
-def detect_components(
-    alpha: bytes | bytearray,
-    width: int,
-    height: int,
-    threshold: int = 0,
-    connectivity: int = 8,
-) -> list[Component]:
+def detect_components(alpha: Union[bytes, bytearray], width: int, height: int,
+                      threshold: int = 0, connectivity: int = 8) -> list[Component]:
     """Find opaque connected regions. Alpha values <= threshold are background."""
     if width <= 0 or height <= 0:
         raise ValueError("Image dimensions must be positive")
@@ -62,42 +53,24 @@ def detect_components(
         raise ValueError("Connectivity must be 4 or 8")
 
     visited = bytearray(width * height)
-    components: list[Component] = []
-
+    components = []
     for start, value in enumerate(alpha):
         if value <= threshold or visited[start]:
             continue
-
         visited[start] = 1
-        stack = [start]
-        pixels: list[int] = []
+        stack, pixels = [start], []
         min_x = max_x = start % width
         min_y = max_y = start // width
-
         while stack:
             current = stack.pop()
             pixels.append(current)
-            x = current % width
-            y = current // width
-            min_x = min(min_x, x)
-            max_x = max(max_x, x)
-            min_y = min(min_y, y)
-            max_y = max(max_y, y)
-
+            x, y = current % width, current // width
+            min_x, max_x = min(min_x, x), max(max_x, x)
+            min_y, max_y = min(min_y, y), max(max_y, y)
             for neighbor in _neighbors(current, width, height, connectivity):
                 if not visited[neighbor] and alpha[neighbor] > threshold:
                     visited[neighbor] = 1
                     stack.append(neighbor)
-
-        components.append(
-            Component(
-                id=len(components) + 1,
-                pixels=tuple(pixels),
-                x=min_x,
-                y=min_y,
-                width=max_x - min_x + 1,
-                height=max_y - min_y + 1,
-            )
-        )
-
+        components.append(Component(len(components) + 1, tuple(pixels), min_x, min_y,
+                                    max_x - min_x + 1, max_y - min_y + 1))
     return components
