@@ -8,7 +8,7 @@ uAtlasGen is a command-line tool for analyzing image components, generating text
 
 - `create`: implemented.
 - `collage`: input discovery, MaxRects packing, atlas composition, and JSON manifest generation implemented.
-- `crop`: CLI placeholder; extraction is the next planned stage.
+- `crop`: manifest-driven PNG extraction with rotation reversal implemented.
 
 ## Workflow
 
@@ -122,13 +122,13 @@ Example:
 
 ## `crop`
 
-The extraction command is not implemented yet. Planned usage:
+Extract each element using its manifest bounds and reverse any recorded clockwise 90-degree rotation. Outputs are PNG files named after each source image; manifest paths are reduced to their basename for safety.
 
 ```bash
 uatlasgen crop vegetation_atlas.png --manifest vegetation_atlas.json --output-dir extracted/
 ```
 
-It will use manifest bounds and reverse the recorded rotation.
+The manifest defaults to the atlas filename with a `.json` extension, and the output directory defaults to `cropped/`.
 
 ## Project structure
 

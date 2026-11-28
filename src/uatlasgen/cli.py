@@ -3,7 +3,7 @@
 import argparse
 
 from uatlasgen import __version__
-from uatlasgen.commands import collage, create
+from uatlasgen.commands import collage, create, crop
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -16,7 +16,9 @@ def build_parser() -> argparse.ArgumentParser:
     collage_parser = subparsers.add_parser("collage", help="Pack images into a texture atlas")
     collage.add_arguments(collage_parser)
     collage_parser.set_defaults(handler=collage.run)
-    subparsers.add_parser("crop", help="Extract elements from a texture atlas")
+    crop_parser = subparsers.add_parser("crop", help="Extract elements from a texture atlas")
+    crop.add_arguments(crop_parser)
+    crop_parser.set_defaults(handler=crop.run)
     return parser
 
 
