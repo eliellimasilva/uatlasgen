@@ -1,1 +1,210 @@
-# uatlasgen
+# uAtlasGen
+
+**Universal Atlas Texture Generator**
+
+uAtlasGen is a command-line tool for analyzing image components, generating texture atlases, and extracting individual elements from atlas images.
+
+The project is being developed around a simple workflow:
+
+1. Identify independent image components and create data describing their regions.
+2. Pack multiple images into a new texture atlas.
+3. Extract the original elements from an atlas using its manifest.
+
+> **Development status:** uAtlasGen is under active development. The command-line interface and manifest format described here define the planned workflow and may change as the implementation evolves. Features should not be considered available until implemented and documented as such.
+
+## Planned features
+
+- Connected-component detection using image transparency.
+- Color-map generation for visualizing detected components.
+- JSON manifests containing component IDs, colors, bounds, and pixel counts.
+- Texture-atlas composition from multiple input images.
+- Configurable atlas packing direction and padding.
+- Optional 90-degree element rotation to improve space utilization.
+- Manifest-based extraction, including restoration of each element's original orientation.
+- PNG input and output in the initial implementation.
+
+## Workflow
+
+```text
+Input images
+    |
+    +-- create  --> Color map + component manifest
+    |
+    +-- collage --> Texture atlas + atlas manifest
+                       |
+                       +-- crop --> Individual image elements
+```
+
+## Command-line interface
+
+The planned CLI is organized into three subcommands.
+
+### `create`
+
+Analyze an image and identify connected non-transparent regions. Each detected component receives a unique color in the generated color map.
+
+The command also writes a JSON manifest describing the detected components.
+
+Planned usage:
+
+```bash
+uatlasgen create input.png output_colormap.png
+```
+
+Optional arguments:
+
+| Option | Description |
+| --- | --- |
+| `-m, --manifest` | Output manifest path. |
+| `--threshold` | Alpha threshold used to determine whether a pixel belongs to a component. |
+| `--connectivity` | Pixel connectivity: `4` or `8`. |
+| `--background` | Optional color-map background color in hexadecimal RGB notation. |
+
+A component is a group of pixels connected according to the selected connectivity rule. This is transparency-based connected-component detection, not semantic object recognition: touching objects may be detected as one component.
+
+### `collage`
+
+Pack multiple input images into a single texture atlas.
+
+Planned usage:
+
+```bash
+uatlasgen collage \
+    -i leaf_01.png leaf_02.png fruit_01.png \
+    -o vegetation_atlas.png \
+    -f left-to-right \
+    -p 4 \
+    -a \
+    -s 1024x1024
+```
+
+| Option | Description |
+| --- | --- |
+| `-i, --images` | One or more input image paths. |
+| `-o, --output-atlas` | Output atlas image path. |
+| `-f, --filling-position` | Preferred packing direction. |
+| `-p, --padding` | Padding between packed elements. |
+| `-a, --allow-rotation` | Allow elements to be rotated by 90 degrees to improve space utilization. |
+| `-s, --size` | Atlas dimensions in `WIDTHxHEIGHT` format. |
+
+#### Filling position
+
+The following numeric values are reserved for the filling-position modes:
+
+| Value | Name | Direction |
+| ---: | --- | --- |
+| `0` | `left-to-right` | Left to right |
+| `1` | `right-to-left` | Right to left |
+| `2` | `top-to-bottom` | Top to bottom |
+| `3` | `bottom-to-top` | Bottom to top |
+
+The filling position is a packing preference. The planned packing implementation will use a rectangle bin-packing strategy (such as MaxRects) to search for efficient placements while respecting the selected preference.
+
+The initial rotation policy is restricted to `0°` and `90°`. Rotation is recorded per element in the atlas manifest so that extraction can restore the original orientation.
+
+The exact behavior of `--size` (fixed dimensions versus maximum dimensions and optional trimming) will be finalized as the packing implementation is developed.
+
+### `crop`
+
+Extract individual elements from an atlas using its manifest.
+
+Planned usage:
+
+```bash
+uatlasgen crop vegetation_atlas.png \
+    --manifest vegetation_atlas.json \
+    --output-dir extracted/
+```
+
+The extraction process will:
+
+1. Read the atlas manifest.
+2. Locate each element using its atlas bounds.
+3. Extract the corresponding image region.
+4. Apply the inverse of the recorded rotation.
+5. Save each element as an individual image.
+
+## Manifest
+
+uAtlasGen uses JSON manifests to describe generated data.
+
+Two manifest roles are planned:
+
+- **Component manifest:** produced by `create`; describes source image dimensions and detected component data.
+- **Atlas manifest:** produced by `collage`; describes atlas dimensions, packing settings, and each packed element.
+
+A planned atlas manifest may look like this:
+
+```json
+{
+  "format": "uatlasgen",
+  "version": "1.0",
+  "type": "texture-atlas",
+  "atlas": {
+    "file": "vegetation_atlas.png",
+    "width": 1024,
+    "height": 1024,
+    "padding": 4
+  },
+  "settings": {
+    "filling_position": 0,
+    "allow_rotation": true
+  },
+  "elements": [
+    {
+      "id": 1,
+      "source": "leaf_01.png",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 128,
+        "height": 64
+      },
+      "rotation": 90
+    },
+    {
+      "id": 2,
+      "source": "leaf_02.png",
+      "bounds": {
+        "x": 132,
+        "y": 0,
+        "width": 96,
+        "height": 96
+      },
+      "rotation": 0
+    }
+  ]
+}
+```
+
+This example is illustrative and describes the planned schema; it is not a guarantee that the current implementation can read or write this exact format.
+
+Bounds are expressed in atlas pixel coordinates. The width and height describe the packed rectangle after rotation. Rotation is stored in degrees, clockwise relative to the source image. Extraction uses this value to restore the source orientation.
+
+## Installation
+
+The initial Python prototype uses [Pillow](https://python-pillow.org/) for image loading, manipulation, and PNG output.
+
+Install the dependency with:
+
+```bash
+python -m pip install Pillow
+```
+
+The command-line package and installation procedure will be documented here when the project packaging is implemented.
+
+## Development
+
+The project is being developed incrementally. The current design prioritizes:
+
+- A small, focused command-line interface.
+- Explicit, versioned JSON manifests.
+- Reversible atlas transformations.
+- Preservation of source image transparency.
+- A packing workflow that can be extended to additional image formats and use cases.
+
+Contributions, bug reports, and feature suggestions are welcome through the repository's GitHub issue tracker.
+
+## License
+
+See [LICENSE](LICENSE) for license details.
