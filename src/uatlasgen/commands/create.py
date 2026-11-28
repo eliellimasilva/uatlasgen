@@ -5,11 +5,10 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
-from uatlasgen.imaging.io import open_image
-
 from uatlasgen.core.components import detect_components
 from uatlasgen.core.manifest import build_component_manifest, write_manifest
 from uatlasgen.imaging.colormap import create_color_map, parse_background
+from uatlasgen.imaging.io import open_image
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -38,7 +37,7 @@ def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     try:
         with open_image(args.input) as opened:
             source = opened.convert("RGBA")
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, RuntimeError) as exc:
         parser.error("cannot open input image '%s': %s" % (args.input, exc))
 
     width, height = source.size
