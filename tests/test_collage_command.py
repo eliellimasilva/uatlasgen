@@ -16,8 +16,7 @@ def test_compose_writes_atlas_and_manifest(tmp_path):
     make_image(first, (4, 3), (255, 0, 0, 255))
     make_image(second, (2, 5), (0, 255, 0, 128))
     output = tmp_path / "atlas.png"
-    dimensions, manifest_path, count = compose_atlas(
-        [first, second], output, padding=1, allow_rotation=True)
+    dimensions, manifest_path, count = compose_atlas([first, second], output, padding=1, allow_rotation=True)
     assert output.is_file() and manifest_path.is_file()
     assert count == 2
     with Image.open(output) as atlas:
@@ -58,6 +57,7 @@ def test_parse_size():
 
 def test_parse_size_rejects_invalid_values():
     import pytest
+
     for value in ("0x10", "10x0", "abc", "10"):
         with pytest.raises(ValueError):
             parse_size(value)
@@ -65,6 +65,7 @@ def test_parse_size_rejects_invalid_values():
 
 def test_fixed_size_rejects_unfittable_images(tmp_path):
     import pytest
+
     source = tmp_path / "large.png"
     make_image(source, (20, 20), (255, 255, 255, 255))
     with pytest.raises(ValueError, match="could not fit"):
@@ -82,7 +83,6 @@ def test_compose_preserves_source_alpha(tmp_path):
         assert atlas.getpixel((0, 0))[3] == 128
 
 
-
 def test_extrusion_replicates_edges_and_writes_uv_metadata(tmp_path):
     source = tmp_path / "edge.png"
     image = Image.new("RGBA", (2, 2), (0, 0, 0, 0))
@@ -95,7 +95,7 @@ def test_extrusion_replicates_edges_and_writes_uv_metadata(tmp_path):
     compose_atlas([source], atlas, padding=2, extrude=1, size=(6, 6))
     manifest = json.loads(atlas.with_suffix(".json").read_text())
     element = manifest["elements"][0]
-    assert manifest["version"] == "1.1"
+    assert manifest["version"] == "1.2"
     assert element["source_size"] == {"width": 2, "height": 2}
     assert element["uv"]["width"] == 2 / 6
     x, y = element["bounds"]["x"], element["bounds"]["y"]
@@ -106,6 +106,7 @@ def test_extrusion_replicates_edges_and_writes_uv_metadata(tmp_path):
 
 def test_extrusion_must_fit_reserved_padding(tmp_path):
     import pytest
+
     source = tmp_path / "source.png"
     make_image(source, (2, 2), (1, 2, 3, 255))
     with pytest.raises(ValueError, match="cannot exceed padding"):

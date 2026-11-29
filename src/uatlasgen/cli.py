@@ -3,7 +3,7 @@
 import argparse
 
 from uatlasgen import __version__
-from uatlasgen.commands import collage, create, crop, preview
+from uatlasgen.commands import collage, create, crop, export, preview, validate
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,6 +22,12 @@ def build_parser() -> argparse.ArgumentParser:
     preview_parser = subparsers.add_parser("preview", help="Render an annotated atlas preview")
     preview.add_arguments(preview_parser)
     preview_parser.set_defaults(handler=preview.run)
+    export_parser = subparsers.add_parser("export", help="Export atlas metadata for game engines")
+    export.add_arguments(export_parser)
+    export_parser.set_defaults(handler=export.run)
+    validate_parser = subparsers.add_parser("validate", help="Validate manifest JSON against schemas")
+    validate.add_arguments(validate_parser)
+    validate_parser.set_defaults(handler=validate.run)
     return parser
 
 

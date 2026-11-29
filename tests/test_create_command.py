@@ -3,14 +3,31 @@
 import json
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from uatlasgen.cli import main
 from uatlasgen.imaging.io import open_image
 
-import pytest
-
 ASSETS = Path(__file__).parent / "assets"
+
+
+def _jxl_supported() -> bool:
+    try:
+        import jxlpy.JXLImagePlugin  # noqa: F401
+
+        return True
+    except (ImportError, OSError):
+        pass
+    try:
+        import pillow_jxl  # noqa: F401
+
+        return True
+    except (ImportError, OSError):
+        return False
+
+
+requires_jxl = pytest.mark.skipif(not _jxl_supported(), reason="optional JPEG XL decoder is not installed")
 
 
 def run_create(monkeypatch, *args):
@@ -46,8 +63,7 @@ def test_create_preserves_alpha_and_uses_transparent_background(tmp_path, monkey
 def test_create_supports_custom_manifest_and_background(tmp_path, monkeypatch):
     output = tmp_path / "nested" / "map.png"
     manifest = tmp_path / "metadata" / "components.json"
-    run_create(monkeypatch, ASSETS / "components_basic.png", output,
-               "--manifest", manifest, "--background", "202020")
+    run_create(monkeypatch, ASSETS / "components_basic.png", output, "--manifest", manifest, "--background", "202020")
     assert output.is_file() and manifest.is_file()
     image = Image.open(output).convert("RGBA")
     assert image.getpixel((0, 0)) == (32, 32, 32, 255)
@@ -63,8 +79,37 @@ def test_create_connectivity_changes_diagonal_component_count(tmp_path, monkeypa
     assert len(json.loads(eight.with_suffix(".json").read_text())["components"]) == 1
 
 
+def test_create_edge_trim_mode_shrinks_elements_and_records_settings(tmp_path, monkeypatch):
+    source = tmp_path / "blocks.png"
+    image = Image.new("RGBA", (13, 7), (0, 0, 0, 0))
+    for start in (1, 7):
+        image.paste((200, 40, 40, 255), (start, 1, start + 5, 6))
+    image.paste((200, 40, 40, 255), (6, 3, 7, 4))
+    image.save(source)
+
+    output = tmp_path / "map.png"
+    run_create(monkeypatch, source, output, "--mode", "edge-trim", "--edge-trim", "1")
+
+    manifest = json.loads(output.with_suffix(".json").read_text(encoding="utf-8"))
+    assert manifest["settings"]["mode"] == "edge-trim"
+    assert manifest["settings"]["edge_trim"] == 1
+    assert [item["bounds"] for item in manifest["components"]] == [
+        {"x": 2, "y": 2, "width": 3, "height": 3},
+        {"x": 8, "y": 2, "width": 3, "height": 3},
+    ]
+    assert all(item["pixels"] == 9 for item in manifest["components"])
+
+
+def test_create_rejects_invalid_edge_trim(tmp_path, monkeypatch):
+    output = tmp_path / "map.png"
+    with pytest.raises(SystemExit) as error:
+        run_create(monkeypatch, ASSETS / "components_basic.png", output, "--mode", "edge-trim", "--edge-trim", "0")
+    assert error.value.code == 2
+
+
 def test_create_rejects_invalid_threshold(tmp_path, monkeypatch):
     import pytest
+
     output = tmp_path / "map.png"
     with pytest.raises(SystemExit) as error:
         run_create(monkeypatch, ASSETS / "components_basic.png", output, "--threshold", "256")
@@ -80,6 +125,7 @@ def test_detailed_fixture_is_readable_and_has_multiple_regions():
 JXL_SAMPLES = sorted((Path(__file__).parents[1] / "samples" / "texture.ninja").glob("*.jxl"))
 
 
+@requires_jxl
 @pytest.mark.parametrize("sample", JXL_SAMPLES, ids=lambda path: path.name)
 def test_jxl_samples_decode(sample):
     with open_image(sample) as image:
@@ -88,6 +134,7 @@ def test_jxl_samples_decode(sample):
         assert image.width > 0 and image.height > 0
 
 
+@requires_jxl
 def test_jxl_sample_contains_alpha_channel():
     sample = Path(__file__).parents[1] / "samples" / "texture.ninja" / "foliage_10.jxl"
     with open_image(sample) as image:
@@ -95,6 +142,7 @@ def test_jxl_sample_contains_alpha_channel():
         assert image.getchannel("A").getextrema()[0] < 255
 
 
+@requires_jxl
 def test_create_accepts_jxl_input_and_preserves_alpha(tmp_path, monkeypatch):
     source = Path(__file__).parents[1] / "samples" / "texture.ninja" / "foliage_10.jxl"
     output = tmp_path / "foliage_colormap.png"
