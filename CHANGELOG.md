@@ -5,6 +5,36 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `atlas-from-components` command: the CLI counterpart of `build_atlas_from_components`, packing
+a color map's components into an atlas and writing its manifest without an intermediate
+directory of cropped images.
+- `--json` on `create`, `collage`, `atlas-from-components`, `crop`, `preview`, and `export`.
+Every command now prints one JSON object with `command`, `ok`, and command-specific fields;
+failures print `ok: false` plus an `error` message and exit with status `1`.
+- Tests covering the atlases packed from a color map, the JSON reports, the background/color
+collision, and the full `--mode edge-trim` pipeline on a JPEG XL sample.
+
+### Changed
+
+- `validate --json` now emits `{"command": "validate", "ok": ..., "results": [...]}` instead of a
+bare array, matching the report shape of the other commands.
+- Component colors never reuse the color-map background color, which previously made background
+pixels inside a component's bounds indistinguishable from the component itself.
+- CI installs the prebuilt `jxl-gpl` decoder on Python 3.10+ and keeps `jxlpy` only on 3.9, where
+no wheel exists. `jxlpy` no longer builds against current `libjxl` on 3.13/3.14, which had been
+failing the test matrix.
+
+### Fixed
+
+- A component manifest whose component color equals its recorded background color is now rejected
+with an explanatory `ManifestError` instead of an unrelated "color is not present" failure.
+- JPEG XL decoder errors name the file being opened, so a missing optional decoder points at the
+specific input instead of a generic message.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

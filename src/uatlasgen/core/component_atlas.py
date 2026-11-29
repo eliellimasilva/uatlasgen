@@ -23,11 +23,18 @@ ComponentManifestSource = Union[ComponentManifest, Mapping[str, Any], str, Path]
 _ZERO_MASK = [255] + [0] * 255
 
 
-def _parse_component_color(value: Any, component_id: int) -> tuple[int, int, int]:
+def _parse_hex_color(value: Any) -> tuple[int, int, int]:
     if not isinstance(value, str) or len(value) != 7 or not value.startswith("#"):
-        raise ManifestError("component %d has an invalid color: %r" % (component_id, value))
+        raise ValueError("expected an RGB hex color such as #1F2E3D, got %r" % (value,))
     try:
         return (int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16))
+    except ValueError as exc:
+        raise ValueError("expected an RGB hex color such as #1F2E3D, got %r" % (value,)) from exc
+
+
+def _parse_component_color(value: Any, component_id: int) -> tuple[int, int, int]:
+    try:
+        return _parse_hex_color(value)
     except ValueError as exc:
         raise ManifestError("component %d has an invalid color: %r" % (component_id, value)) from exc
 
@@ -58,6 +65,12 @@ def extract_component_images(color_map: Image.Image, manifest: Mapping[str, Any]
 
     Returns ``(filename, image)`` pairs named after the component id, keeping
     the source alpha of every matched pixel and clearing all other pixels.
+
+    When the manifest records a background color, a component that shares it is
+    rejected: its pixels would be indistinguishable from background pixels that
+    fill the gaps inside its bounds. Color maps built by ``uatlasgen create``
+    never assign the background color to a component, so this only affects
+    manifests produced by older versions or edited by hand.
     """
     width, height = color_map.size
     size = manifest.get("image") or {}
@@ -66,6 +79,14 @@ def extract_component_images(color_map: Image.Image, manifest: Mapping[str, Any]
             "color map is %dx%d but the component manifest describes %sx%s"
             % (width, height, size.get("width"), size.get("height"))
         )
+    background = (manifest.get("settings") or {}).get("background")
+    if background is None:
+        background_color: Optional[tuple[int, int, int]] = None
+    else:
+        try:
+            background_color = _parse_hex_color(background)
+        except ValueError as exc:
+            raise ManifestError("component manifest has an invalid background color: %r" % (background,)) from exc
     components = manifest.get("components") or []
     if not components:
         raise ManifestError("component manifest has no components")
@@ -84,6 +105,11 @@ def extract_component_images(color_map: Image.Image, manifest: Mapping[str, Any]
         if x + box_width > width or y + box_height > height:
             raise ManifestError("component %d bounds exceed the color map" % component_id)
         color = _parse_component_color(entry["color"], component_id)
+        if color == background_color:
+            raise ManifestError(
+                "component %d uses the background color %s; regenerate the color map "
+                "so component colors avoid the background" % (component_id, background)
+            )
         crop = color_map.crop((x, y, x + box_width, y + box_height))
         extracted.append(("component_%d.png" % component_id, _component_image(crop, color, component_id)))
     return extracted

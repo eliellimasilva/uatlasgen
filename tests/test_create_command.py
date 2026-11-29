@@ -153,3 +153,51 @@ def test_create_accepts_jxl_input_and_preserves_alpha(tmp_path, monkeypatch):
         result_alpha = result.convert("RGBA").getchannel("A").tobytes()
     assert result_alpha == original_alpha
     assert output.with_suffix(".json").is_file()
+
+
+@requires_jxl
+def test_edge_trim_pipeline_on_jxl_sample(tmp_path, monkeypatch):
+    source = Path(__file__).parents[1] / "samples" / "texture.ninja" / "foliage_10.jxl"
+    color_map = tmp_path / "foliage_map.png"
+    atlas = tmp_path / "foliage_atlas.png"
+    run_create(monkeypatch, source, color_map, "--mode", "edge-trim", "--edge-trim", "1")
+    monkeypatch.setattr("sys.argv", ["uatlasgen", "atlas-from-components", str(color_map), "-o", str(atlas)])
+    main()
+
+    component_manifest = json.loads(color_map.with_suffix(".json").read_text(encoding="utf-8"))
+    assert component_manifest["settings"]["mode"] == "edge-trim"
+    assert component_manifest["components"]
+    atlas_manifest = json.loads(atlas.with_suffix(".json").read_text(encoding="utf-8"))
+    assert len(atlas_manifest["elements"]) == len(component_manifest["components"])
+
+
+def test_jxl_decoder_error_names_the_file(monkeypatch):
+    sample = Path(__file__).parents[1] / "samples" / "texture.ninja" / "foliage_10.jxl"
+
+    def unavailable() -> None:
+        raise RuntimeError("JPEG XL support is unavailable. Install an optional decoder.")
+
+    monkeypatch.setattr("uatlasgen.imaging.io._register_jxl_plugin", unavailable)
+    with pytest.raises(RuntimeError, match=r"foliage_10\.jxl.*JPEG XL support is unavailable"):
+        open_image(sample)
+
+
+def test_create_avoids_using_the_background_as_a_component_color(tmp_path, monkeypatch):
+    source = ASSETS / "components_basic.png"
+    plain = tmp_path / "plain.png"
+    run_create(monkeypatch, source, plain)
+    assigned = {item["color"] for item in json.loads(plain.with_suffix(".json").read_text())["components"]}
+    background = sorted(assigned)[0]
+
+    with_background = tmp_path / "background.png"
+    run_create(monkeypatch, source, with_background, "--background", background.lstrip("#"))
+    manifest = json.loads(with_background.with_suffix(".json").read_text(encoding="utf-8"))
+    colors = {item["color"] for item in manifest["components"]}
+    assert background not in colors
+    assert len(colors) == len(assigned)
+    assert manifest["settings"]["background"] == background
+
+    with Image.open(with_background) as image:
+        assert image.convert("RGBA").getpixel((0, 0)) == tuple(
+            int(background[index : index + 2], 16) for index in (1, 3, 5)
+        ) + (255,)

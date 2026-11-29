@@ -3,7 +3,7 @@
 import argparse
 
 from uatlasgen import __version__
-from uatlasgen.commands import collage, create, crop, export, preview, validate
+from uatlasgen.commands import collage, component_atlas, create, crop, export, preview, validate
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -16,6 +16,11 @@ def build_parser() -> argparse.ArgumentParser:
     collage_parser = subparsers.add_parser("collage", help="Pack images into a texture atlas")
     collage.add_arguments(collage_parser)
     collage_parser.set_defaults(handler=collage.run)
+    components_parser = subparsers.add_parser(
+        "atlas-from-components", help="Pack the components of a color map into a texture atlas"
+    )
+    component_atlas.add_arguments(components_parser)
+    components_parser.set_defaults(handler=component_atlas.run)
     crop_parser = subparsers.add_parser("crop", help="Extract elements from a texture atlas")
     crop.add_arguments(crop_parser)
     crop_parser.set_defaults(handler=crop.run)

@@ -6,6 +6,7 @@ from pathlib import Path
 from PIL import UnidentifiedImageError
 
 from uatlasgen.api import COMPONENT_MODES, create_component_map
+from uatlasgen.commands import reporting
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -42,6 +43,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--no-fast", action="store_true", help="Disable the optional NumPy/SciPy component-labeling acceleration"
     )
+    reporting.add_argument(parser)
 
 
 def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
@@ -57,16 +59,29 @@ def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
             edge_trim=args.edge_trim,
         )
     except ValueError as exc:
-        parser.error(str(exc))
+        reporting.fail(args, parser, "create", str(exc))
     except (OSError, UnidentifiedImageError, RuntimeError) as exc:
-        parser.error("cannot open input image '%s': %s" % (args.input, exc))
+        reporting.fail(args, parser, "create", "cannot open input image '%s': %s" % (args.input, exc))
 
     manifest_path = args.manifest or args.output.with_suffix(".json")
     try:
         result.save(args.output, manifest_path)
     except OSError as exc:
-        parser.error("could not write output: %s" % exc)
+        reporting.fail(args, parser, "create", "could not write output: %s" % exc)
 
+    if reporting.wants_json(args):
+        reporting.emit(
+            {
+                "command": "create",
+                "ok": True,
+                "components": len(result.components),
+                "width": result.width,
+                "height": result.height,
+                "color_map": str(args.output),
+                "manifest": str(manifest_path),
+            }
+        )
+        return
     print("Detected %d component(s) in %dx%d image." % (len(result.components), result.width, result.height))
     print("Color map: %s" % args.output)
     print("Manifest:  %s" % manifest_path)

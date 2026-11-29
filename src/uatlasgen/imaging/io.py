@@ -51,7 +51,10 @@ def open_image(path: ImagePath) -> Image.Image:
     """Open an image, registering a JPEG XL Pillow plugin when needed."""
     source = Path(path)
     if source.suffix.lower() == ".jxl":
-        _register_jxl_plugin()
+        try:
+            _register_jxl_plugin()
+        except RuntimeError as exc:
+            raise RuntimeError("cannot open '%s': %s" % (source, exc)) from exc
     try:
         return Image.open(source)
     except OSError as exc:

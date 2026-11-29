@@ -1,11 +1,11 @@
 """Validate uAtlasGen manifests against bundled JSON Schemas."""
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
 from uatlasgen.api import load_manifest
+from uatlasgen.commands import reporting
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -14,9 +14,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "-k", "--kind", choices=("atlas", "component"), help="Expected manifest kind; detected from format when omitted"
     )
-    parser.add_argument(
-        "--json", action="store_true", help="Emit a machine-readable JSON report instead of text output"
-    )
+    reporting.add_argument(parser)
 
 
 def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
@@ -42,7 +40,7 @@ def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
         )
         if not args.json:
             print("OK: %s (%s version %s)" % (path, manifest.get("format"), manifest.get("version")))
-    if args.json:
-        print(json.dumps(results, indent=2, ensure_ascii=False))
+    if reporting.wants_json(args):
+        reporting.emit({"command": "validate", "ok": not failed, "results": results})
     if failed:
         raise SystemExit(1)

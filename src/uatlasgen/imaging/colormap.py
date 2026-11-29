@@ -22,10 +22,15 @@ def parse_background(value: Optional[str]) -> Optional[tuple[int, int, int, int]
     return (red, green, blue, 255)
 
 
-def _component_colors(components: list[Component]) -> dict[int, tuple[int, int, int]]:
-    """Generate deterministic, visually separated RGB identifiers."""
+def _component_colors(components: list[Component], reserved: tuple[int, int, int]) -> dict[int, tuple[int, int, int]]:
+    """Generate deterministic, visually separated RGB identifiers.
+
+    ``reserved`` (the background fill color) is never assigned to a component:
+    otherwise background pixels inside a component's bounds would be
+    indistinguishable from the component itself and would be extracted too.
+    """
     result: dict[int, tuple[int, int, int]] = {}
-    used: set[tuple[int, int, int]] = set()
+    used: set[tuple[int, int, int]] = {reserved}
     for component in components:
         step = 0
         while True:
@@ -54,7 +59,7 @@ def _create_color_map_python(
         raise RuntimeError("could not access output image pixels")
     alpha = rgba.getchannel("A").tobytes()
     width = rgba.width
-    rgb_colors = _component_colors(components)
+    rgb_colors = _component_colors(components, fill[:3])
     hex_colors = {}
     for component in components:
         red, green, blue = rgb_colors[component.id]
@@ -75,7 +80,7 @@ def _create_color_map_numpy(
     output[...] = fill
     flat = output.reshape(-1, 4)
     alpha = pixels.reshape(-1, 4)[:, 3]
-    rgb_colors = _component_colors(components)
+    rgb_colors = _component_colors(components, fill[:3])
     hex_colors = {}
     for component in components:
         red, green, blue = rgb_colors[component.id]

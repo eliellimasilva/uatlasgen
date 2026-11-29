@@ -141,5 +141,7 @@ def test_validate_command_emits_json_report(tmp_path, monkeypatch, capsys):
         main()
     assert error.value.code == 1
     report = json.loads(capsys.readouterr().out)
-    assert [item["ok"] for item in report] == [True, False]
-    assert report[1]["error"]
+    assert report["command"] == "validate"
+    assert report["ok"] is False
+    assert [item["ok"] for item in report["results"]] == [True, False]
+    assert report["results"][1]["error"]

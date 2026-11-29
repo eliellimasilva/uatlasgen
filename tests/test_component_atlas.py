@@ -114,6 +114,22 @@ def test_component_color_must_exist_within_bounds():
         uatlasgen.build_atlas_from_components(source.image, manifest=manifest)
 
 
+def test_component_matching_the_background_color_is_rejected():
+    source = uatlasgen.create_component_map(make_components_image(), background="#1F2E3D")
+    manifest = json.loads(json.dumps(source.manifest))
+    manifest["components"][0]["color"] = "#1F2E3D"
+    with pytest.raises(uatlasgen.ManifestError, match="background color"):
+        uatlasgen.build_atlas_from_components(source.image, manifest=manifest)
+
+
+def test_invalid_background_color_in_manifest_is_rejected():
+    source = uatlasgen.create_component_map(make_components_image(), background="#1F2E3D")
+    manifest = json.loads(json.dumps(source.manifest))
+    manifest["settings"]["background"] = "not-a-color"
+    with pytest.raises(uatlasgen.ManifestError, match="invalid background color"):
+        extract_component_images(source.image, manifest)
+
+
 def test_out_of_range_bounds_are_rejected():
     source = uatlasgen.create_component_map(make_components_image())
     manifest = json.loads(json.dumps(source.manifest))

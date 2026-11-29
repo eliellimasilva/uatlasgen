@@ -8,6 +8,8 @@ uAtlasGen is a command-line tool for analyzing image components, generating text
 
 - `create`: implemented, with optional NumPy/SciPy acceleration.
 - `collage`: input discovery, MaxRects packing, trimming, transforms, edge extrusion, power-of-two output, and JSON manifest generation implemented.
+- `atlas-from-components`: packs every component of a `create` color map into an atlas without an intermediate directory of images.
+- `--json` on every file-producing command for scripts and CI.
 - `crop`: manifest-driven PNG extraction with rotation/flip reversal and optional size restoration implemented.
 - `preview`: annotated atlas preview with element bounds and labels implemented.
 - `export`: TexturePacker, Godot, libGDX, and Unity metadata exporters implemented.
@@ -20,6 +22,8 @@ uAtlasGen is a command-line tool for analyzing image components, generating text
 Input images
     |
     +-- create  --> Color map + component manifest
+    |                  |
+    |                  +-- atlas-from-components --> Texture atlas directly
     |
     +-- collage --> Texture atlas + atlas manifest
                        |           |
@@ -51,7 +55,7 @@ python -m pytest
 
 | Extra | Purpose |
 | --- | --- |
-| `jxl` | JPEG XL decoding with MIT-licensed [JXLPy](https://github.com/olokelo/jxlpy). Requires `libjxl` development headers at build time. |
+| `jxl` | JPEG XL decoding with MIT-licensed [JXLPy](https://github.com/olokelo/jxlpy). Requires `libjxl` development headers at build time and does not compile on Python 3.13+ against current `libjxl`; prefer `jxl-gpl` on those versions. |
 | `jxl-gpl` | Prebuilt JPEG XL wheels via [pillow-jxl-plugin](https://github.com/Isotr0py/pillow-jpegxl-plugin), licensed GPL-3.0-or-later. |
 | `fast` | NumPy/SciPy acceleration for `create` component labeling. |
 | `all` | `jxl` plus `fast`; does not include the GPL fallback. |
@@ -361,6 +365,24 @@ Example:
 }
 ```
 
+## `atlas-from-components`
+
+Pack the components of a color map into a texture atlas, skipping the intermediate directory of cropped images. Each component is cut out by its unique color and named `component_<id>.png` in the atlas manifest.
+
+```bash
+uatlasgen create sprites.png sprites_map.png
+uatlasgen atlas-from-components sprites_map.png -o sprites_atlas.png
+```
+
+The component manifest defaults to the color-map path with a `.json` extension. Every packing option from `collage` is accepted except `--jobs`, and the output manifest is written next to the atlas.
+
+| Option | Description |
+| --- | --- |
+| `-m, --manifest` | Component manifest; defaults to the color map path with `.json`. |
+| `-o, --output-atlas` | Output atlas PNG path. |
+
+Matching pixels keep their source alpha, while pixels inside a component's bounds that use another color are cleared. When the manifest records a background color, a component that shares it is rejected: its pixels would be indistinguishable from the background pixels filling the gaps inside its bounds. Color maps built by current `create` versions never assign the background color to a component.
+
 ## `crop`
 
 Extract each element using its manifest bounds and reverse recorded rotation and flip transforms. Outputs are PNG files named after each source image; manifest paths are reduced to their basename for safety.
@@ -422,7 +444,23 @@ uatlasgen validate --kind atlas vegetation_atlas.json
 uatlasgen validate --json vegetation_atlas.json component_map.json
 ```
 
-All supplied manifests are checked before the command exits. Each failure is reported, and the command exits with status `1` if any manifest is invalid. `--json` emits an array of per-file results for CI and other automation.
+All supplied manifests are checked before the command exits. Each failure is reported, and the command exits with status `1` if any manifest is invalid.
+
+## Machine-readable output
+
+Every file-producing command (`create`, `collage`, `atlas-from-components`, `crop`, `preview`, `export`, and `validate`) accepts `--json`. The command then prints a single JSON object on stdout instead of its text summary:
+
+```json
+{"command": "create", "ok": true, "components": 12, "width": 320, "height": 240, "color_map": "map.png", "manifest": "map.json"}
+```
+
+Failures keep the same envelope with `"ok": false` and an `"error"` message, and exit with status `1`:
+
+```json
+{"command": "create", "ok": false, "error": "cannot open input image 'missing.png': ..."}
+```
+
+`validate` adds per-file details under `"results"`, and `export` lists the written files under `"files"`. Without `--json`, the commands print their usual text summary and invalid usage still exits with status `2`.
 
 Schemas are versioned and installed inside the package:
 
