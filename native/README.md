@@ -33,10 +33,14 @@ Implemented:
 - `create`: connected-component detection with 4/8 connectivity, threshold,
   `--mode edge-trim` erosion, background parsing, deterministic component
   colors, color map PNG, and component manifest `1.0`.
+- `atlas-from-components`: cuts each manifest component out of its color map by
+  the unique component color and packs the pieces with the same layout options
+  as `collage`.
+- `validate`: checks atlas and component manifests against the JSON Schemas
+  bundled with the Python package, which are compiled into the binary.
 - `--json` reports identical to the Python CLI (same envelope and keys).
 
-Not yet ported: `atlas-from-components`, `crop`, `preview`, `export`, and
-`validate`.
+Not yet ported: `crop`, `preview`, and `export`.
 
 Parity is checked directly against the Python implementation: for the same
 inputs, the manifests are byte-identical and the images pixel-identical
@@ -50,6 +54,8 @@ it also checks that both CLIs agree on exit statuses for failures.
 ```bash
 uatlasgen create sprites.png color_map.png
 uatlasgen create sprites.png color_map.png --mode edge-trim --edge-trim 2 --json
+uatlasgen atlas-from-components color_map.png -o component_atlas.png --json
+uatlasgen validate atlas.json component_map.json --json
 uatlasgen collage -i leaf_01.png leaf_02.png -o vegetation_atlas.png
 uatlasgen collage -d ./vegetation/ -r -o vegetation_atlas.png --json
 uatlasgen collage -d ./vegetation/ -o atlas.png -p 2 -e 1 -t --pot -a -f 1 -j 4

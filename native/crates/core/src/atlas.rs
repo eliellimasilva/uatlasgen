@@ -184,13 +184,30 @@ pub fn parse_size(value: &str) -> Result<(u32, u32), CoreError> {
 }
 
 struct Prepared {
+    name: String,
     image: RgbaImage,
     source_size: Size,
     trim: Option<Bounds>,
 }
 
 fn prepare(path: &Path, options: &BuildOptions) -> Result<Prepared, CoreError> {
-    let mut image = load_rgba(path)?;
+    let name = path
+        .file_name()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image.png".to_string());
+    prepare_image(name, load_rgba(path)?, options).map_err(|error| match error {
+        // Keep the source path in image errors raised while transforming it.
+        CoreError::Invalid(message) => CoreError::Invalid(format!("{}: {message}", path.display())),
+        other => other,
+    })
+}
+
+fn prepare_image(
+    name: String,
+    image: RgbaImage,
+    options: &BuildOptions,
+) -> Result<Prepared, CoreError> {
+    let mut image = image;
     let source_size = Size {
         width: image.width(),
         height: image.height(),
@@ -203,14 +220,13 @@ fn prepare(path: &Path, options: &BuildOptions) -> Result<Prepared, CoreError> {
                 trim_bounds = Some(bounds);
             }
             Ok(None) => {}
-            Err(error) => {
-                return Err(CoreError::Invalid(format!("{}: {error}", path.display())));
-            }
+            Err(error) => return Err(error),
         }
     }
     image = flip(image, options.flip.horizontal(), options.flip.vertical());
     image = rotate_clockwise(image, options.rotate);
     Ok(Prepared {
+        name,
         image,
         source_size,
         trim: trim_bounds,
@@ -249,12 +265,7 @@ fn blit(destination: &mut RgbaImage, source: &RgbaImage, x: i64, y: i64) {
     }
 }
 
-/// Compose sources into an in-memory atlas and manifest without writing.
-pub fn build_atlas(
-    paths: &[PathBuf],
-    atlas_name: &str,
-    options: &BuildOptions,
-) -> Result<BuiltAtlas, CoreError> {
+fn validate_build_options(options: &BuildOptions) -> Result<(), CoreError> {
     if options.extrude > options.padding {
         return Err(CoreError::Invalid(
             "extrude cannot exceed padding; increase padding".to_string(),
@@ -265,6 +276,16 @@ pub fn build_atlas(
             "rotation must be 0, 90, 180, or 270 degrees".to_string(),
         ));
     }
+    Ok(())
+}
+
+/// Compose sources into an in-memory atlas and manifest without writing.
+pub fn build_atlas(
+    paths: &[PathBuf],
+    atlas_name: &str,
+    options: &BuildOptions,
+) -> Result<BuiltAtlas, CoreError> {
+    validate_build_options(options)?;
     if paths.is_empty() {
         return Err(CoreError::Invalid(
             "at least one input image is required".to_string(),
@@ -272,6 +293,36 @@ pub fn build_atlas(
     }
 
     let prepared = load_sources(paths, options)?;
+    build_from_prepared(prepared, atlas_name, options)
+}
+
+/// Compose already-decoded images into an in-memory atlas.
+///
+/// `images` pairs a manifest name (recorded as `source`) with the RGBA buffer.
+/// Transform and packing options behave exactly as in [`build_atlas`].
+pub fn build_atlas_from_images(
+    images: Vec<(String, RgbaImage)>,
+    atlas_name: &str,
+    options: &BuildOptions,
+) -> Result<BuiltAtlas, CoreError> {
+    validate_build_options(options)?;
+    if images.is_empty() {
+        return Err(CoreError::Invalid(
+            "at least one input image is required".to_string(),
+        ));
+    }
+    let prepared = images
+        .into_iter()
+        .map(|(name, image)| prepare_image(name, image, options))
+        .collect::<Result<Vec<Prepared>, CoreError>>()?;
+    build_from_prepared(prepared, atlas_name, options)
+}
+
+fn build_from_prepared(
+    prepared: Vec<Prepared>,
+    atlas_name: &str,
+    options: &BuildOptions,
+) -> Result<BuiltAtlas, CoreError> {
     let rectangles: Vec<Rectangle> = prepared
         .iter()
         .enumerate()
@@ -349,13 +400,9 @@ pub fn build_atlas(
             i64::from(placement.x) - i64::from(options.extrude),
             i64::from(placement.y) - i64::from(options.extrude),
         );
-        let source = paths[index]
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| format!("image_{id}.png"));
         elements.push(AtlasElement {
             id,
-            source,
+            source: item.name.clone(),
             source_size: item.source_size,
             bounds: Bounds {
                 x: placement.x,
@@ -409,6 +456,32 @@ pub fn build_atlas(
     })
 }
 
+/// Write an in-memory atlas as PNG plus its sibling JSON manifest.
+pub fn write_atlas(built: &BuiltAtlas, output: &Path) -> Result<PathBuf, CoreError> {
+    let is_png = output
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.eq_ignore_ascii_case("png"))
+        .unwrap_or(false);
+    if !is_png {
+        return Err(CoreError::Invalid(
+            "output atlas must use the .png extension".to_string(),
+        ));
+    }
+    if let Some(parent) = output.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|error| CoreError::io(output, error))?;
+        }
+    }
+    built
+        .image
+        .save_with_format(output, ImageFormat::Png)
+        .map_err(|error| CoreError::io(output, error))?;
+    let manifest_path = output.with_extension("json");
+    write_manifest(&built.manifest, &manifest_path)?;
+    Ok(manifest_path)
+}
+
 /// Compose images into a transparent PNG atlas and write its JSON manifest.
 pub fn compose_atlas(
     paths: &[PathBuf],
@@ -441,18 +514,7 @@ pub fn compose_atlas(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "atlas.png".to_string());
     let built = build_atlas(paths, &atlas_name, options)?;
-    let manifest_path = output.with_extension("json");
-
-    if let Some(parent) = output.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|error| CoreError::io(output, error))?;
-        }
-    }
-    built
-        .image
-        .save_with_format(output, ImageFormat::Png)
-        .map_err(|error| CoreError::io(output, error))?;
-    write_manifest(&built.manifest, &manifest_path)?;
+    let manifest_path = write_atlas(&built, output)?;
 
     Ok(CollageResult {
         width: built.image.width(),

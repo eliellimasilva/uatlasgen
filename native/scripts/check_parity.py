@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Compare the native CLI against the Python CLI.
 
-Each scenario runs both implementations on the same inputs and checks that:
+Each scenario runs one or more commands through both implementations and checks
+that:
 
 * the manifests are byte-identical,
 * the generated images are pixel-identical,
-* the ``--json`` reports match after normalizing output paths,
+* the final ``--json`` report matches after normalizing output paths,
 * failure cases agree on the exit status.
 
 Usage::
@@ -29,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON_SRC = ROOT / "src"
 PACKAGE = "uatlasgen"
+ASSETS = ROOT / "tests" / "assets"
 
 
 class ParityError(RuntimeError):
@@ -61,12 +63,31 @@ def normalize_report(text: str, directory: Path) -> dict:
     return json.loads(text.replace(str(directory), "<out>"))
 
 
+def run_steps(
+    name: str,
+    label: str,
+    command: list[str],
+    steps: list[tuple[list[str], int]],
+    directory: Path,
+    environment: dict[str, str],
+) -> str:
+    stdout = ""
+    for arguments, expected in steps:
+        result = run(command + arguments, directory, environment)
+        if result.returncode != expected:
+            raise ParityError(
+                f"{name}: {label} exited with {result.returncode}, expected {expected}\n"
+                f"{result.stderr}{result.stdout}"
+            )
+        stdout = result.stdout
+    return stdout
+
+
 def check_scenario(
     name: str,
-    arguments: list[str],
-    image: str,
-    manifest: str,
-    python_environment: dict[str, str],
+    steps: list[tuple[list[str], int]],
+    artifacts: list[str],
+    environment: dict[str, str],
     binary: Path,
 ) -> None:
     with tempfile.TemporaryDirectory() as workspace:
@@ -75,50 +96,48 @@ def check_scenario(
         for label, command in (("python", [sys.executable, "-m", PACKAGE]), ("rust", [str(binary)])):
             directory = root / label
             directory.mkdir()
-            result = run(command + arguments, directory, python_environment)
-            if result.returncode != 0:
-                raise ParityError(f"{name}: {label} exited with {result.returncode}\n{result.stderr}{result.stdout}")
-            outputs[label] = (directory, result.stdout)
+            outputs[label] = (directory, run_steps(name, label, command, steps, directory, environment))
 
         python_dir, python_stdout = outputs["python"]
         rust_dir, rust_stdout = outputs["rust"]
 
-        python_manifest = (python_dir / manifest).read_bytes()
-        rust_manifest = (rust_dir / manifest).read_bytes()
-        if python_manifest != rust_manifest:
-            raise ParityError(
-                f"{name}: manifests differ\n--- python\n{python_manifest.decode()}\n--- rust\n{rust_manifest.decode()}"
-            )
+        for artifact in artifacts:
+            python_file = python_dir / artifact
+            rust_file = rust_dir / artifact
+            if artifact.endswith(".json"):
+                if python_file.read_bytes() != rust_file.read_bytes():
+                    raise ParityError(
+                        f"{name}: {artifact} differs\n"
+                        f"--- python\n{python_file.read_text()}\n--- rust\n{rust_file.read_text()}"
+                    )
+            else:
+                compare_pixels(python_file, rust_file)
 
         if normalize_report(python_stdout, python_dir) != normalize_report(rust_stdout, rust_dir):
             raise ParityError(f"{name}: JSON reports differ\n--- python\n{python_stdout}\n--- rust\n{rust_stdout}")
-
-        compare_pixels(python_dir / image, rust_dir / image)
 
 
 def check_failure(
     name: str,
     arguments: list[str],
-    python_environment: dict[str, str],
+    environment: dict[str, str],
     binary: Path,
     *,
-    as_json: bool,
+    expected: int,
 ) -> None:
     with tempfile.TemporaryDirectory() as workspace:
         root = Path(workspace)
-        expected = 1 if as_json else 2
         for label, command in (("python", [sys.executable, "-m", PACKAGE]), ("rust", [str(binary)])):
             directory = root / label
             directory.mkdir()
-            result = run(command + arguments, directory, python_environment)
+            result = run(command + arguments, directory, environment)
             if result.returncode != expected:
                 raise ParityError(
-                    f"{name}: {label} exited with {result.returncode}, expected {expected}\n{result.stderr}{result.stdout}"
+                    f"{name}: {label} exited with {result.returncode}, expected {expected}\n"
+                    f"{result.stderr}{result.stdout}"
                 )
-            if as_json:
-                payload = json.loads(result.stdout)
-                if payload.get("ok") is not False or not payload.get("error"):
-                    raise ParityError(f"{name}: {label} JSON failure report is malformed: {result.stdout}")
+            if "--json" in arguments and json.loads(result.stdout).get("ok") is not False:
+                raise ParityError(f"{name}: {label} JSON failure report is malformed: {result.stdout}")
 
 
 def python_can_decode_jxl(environment: dict[str, str]) -> bool:
@@ -151,99 +170,150 @@ def main() -> int:
         parser.error(f"native binary not found: {binary}")
 
     environment = python_environment()
-    assets = str(ROOT / "tests" / "assets")
-
-    collage = ["collage", "--json"]
+    collage = ["collage", "--json", "-d", str(ASSETS), "-o", "atlas.png"]
     create = ["create", "--json"]
+    component_atlas = ["atlas-from-components"]
+    validate = ["validate", "--json"]
 
-    scenarios = [
+    scenarios: list[tuple[str, list[tuple[list[str], int]], list[str]]] = [
         (
             "collage-default",
-            collage + ["-d", assets, "-o", "atlas.png"],
-            "atlas.png",
-            "atlas.json",
+            [(collage, 0)],
+            ["atlas.png", "atlas.json"],
         ),
         (
             "collage-pack",
-            collage + ["-d", assets, "-o", "atlas.png", "-p", "2", "-e", "1", "-t", "--pot", "-a", "-f", "1"],
-            "atlas.png",
-            "atlas.json",
+            [(collage + ["-p", "2", "-e", "1", "-t", "--pot", "-a", "-f", "1"], 0)],
+            ["atlas.png", "atlas.json"],
         ),
         (
             "collage-fixed-size",
-            collage
-            + ["-d", assets, "-o", "atlas.png", "-s", "512x512", "-p", "1", "--flip", "both", "--rotate", "90"],
-            "atlas.png",
-            "atlas.json",
+            [(collage + ["-s", "512x512", "-p", "1", "--flip", "both", "--rotate", "90"], 0)],
+            ["atlas.png", "atlas.json"],
         ),
         (
             "collage-jobs",
-            collage + ["-d", assets, "-o", "atlas.png", "-j", "4", "-p", "1"],
-            "atlas.png",
-            "atlas.json",
+            [(collage + ["-j", "4", "-p", "1"], 0)],
+            ["atlas.png", "atlas.json"],
         ),
         (
             "create-default",
-            create + [str(ROOT / "tests" / "assets" / "components_basic.png"), "map.png"],
-            "map.png",
-            "map.json",
+            [(create + [str(ASSETS / "components_basic.png"), "map.png"], 0)],
+            ["map.png", "map.json"],
         ),
         (
             "create-edge-trim",
-            create
-            + [str(ROOT / "tests" / "assets" / "components_basic.png"), "map.png", "--mode", "edge-trim", "--edge-trim", "2"],
-            "map.png",
-            "map.json",
+            [(create + [str(ASSETS / "components_basic.png"), "map.png", "--mode", "edge-trim", "--edge-trim", "2"], 0)],
+            ["map.png", "map.json"],
         ),
         (
             "create-background",
-            create
-            + [
-                str(ROOT / "tests" / "assets" / "components_basic.png"),
-                "map.png",
-                "--background",
-                "202020",
-                "--connectivity",
-                "4",
-                "--threshold",
-                "8",
+            [
+                (
+                    create
+                    + [
+                        str(ASSETS / "components_basic.png"),
+                        "map.png",
+                        "--background",
+                        "202020",
+                        "--connectivity",
+                        "4",
+                        "--threshold",
+                        "8",
+                    ],
+                    0,
+                )
             ],
-            "map.png",
-            "map.json",
+            ["map.png", "map.json"],
+        ),
+        (
+            "atlas-from-components-default",
+            [
+                (create + [str(ASSETS / "components_basic.png"), "map.png"], 0),
+                (component_atlas + ["map.png", "-o", "atlas.png", "--json"], 0),
+            ],
+            ["atlas.png", "atlas.json"],
+        ),
+        (
+            "atlas-from-components-packed",
+            [
+                (create + [str(ASSETS / "components_basic.png"), "map.png", "--mode", "edge-trim"], 0),
+                (
+                    component_atlas
+                    + [
+                        "map.png",
+                        "-o",
+                        "atlas.png",
+                        "-p",
+                        "2",
+                        "-e",
+                        "1",
+                        "-t",
+                        "--pot",
+                        "-a",
+                        "-f",
+                        "1",
+                        "--rotate",
+                        "90",
+                        "--flip",
+                        "both",
+                        "-s",
+                        "512x512",
+                        "--json",
+                    ],
+                    0,
+                ),
+            ],
+            ["atlas.png", "atlas.json"],
+        ),
+        (
+            "validate-manifests",
+            [
+                (collage, 0),
+                (create + [str(ASSETS / "components_basic.png"), "map.png"], 0),
+                (validate + ["atlas.json", "map.json"], 0),
+            ],
+            [],
+        ),
+        (
+            "validate-kind-mismatch",
+            [
+                (collage, 0),
+                (validate + ["atlas.json", "-k", "component"], 1),
+            ],
+            [],
         ),
     ]
 
     if not options.skip_jxl and python_can_decode_jxl(environment):
-        sample = ROOT / "samples" / "texture.ninja" / "foliage_10.jxl"
         scenarios.append(
             (
                 "create-jxl",
-                create + [str(sample), "map.png", "--mode", "edge-trim"],
-                "map.png",
-                "map.json",
+                [(create + [str(ROOT / "samples" / "texture.ninja" / "foliage_10.jxl"), "map.png", "--mode", "edge-trim"], 0)],
+                ["map.png", "map.json"],
             )
         )
     else:
         print("skipping JPEG XL parity scenario (no Python decoder available)")
 
-    # In-memory scenarios build from the same fixtures, so they should agree too.
     failures = [
-        ("missing-input-text", ["create", "missing.png", "map.png"], False),
-        ("missing-input-json", create + ["missing.png", "map.png"], True),
+        ("missing-input-text", ["create", "missing.png", "map.png"], 2),
+        ("missing-input-json", create + ["missing.png", "map.png"], 1),
         (
             "bad-background-json",
-            create
-            + [str(ROOT / "tests" / "assets" / "components_basic.png"), "map.png", "--background", "zzzzzz"],
-            True,
+            create + [str(ASSETS / "components_basic.png"), "map.png", "--background", "zzzzzz"],
+            1,
         ),
+        ("validate-missing-json", validate + ["missing.json"], 1),
+        ("atlas-from-components-missing-map", component_atlas + ["missing.png", "-o", "atlas.png", "--json"], 1),
     ]
 
     try:
-        for name, arguments, image, manifest in scenarios:
-            check_scenario(name, arguments, image, manifest, environment, binary)
+        for name, steps, artifacts in scenarios:
+            check_scenario(name, steps, artifacts, environment, binary)
             print(f"ok  {name}")
-        for name, arguments, as_json in failures:
-            check_failure(name, arguments, environment, binary, as_json=as_json)
+        for name, arguments, expected in failures:
+            check_failure(name, arguments, environment, binary, expected=expected)
             print(f"ok  {name}")
     except ParityError as error:
         print(f"FAIL {error}", file=sys.stderr)

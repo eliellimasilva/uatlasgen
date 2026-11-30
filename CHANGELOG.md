@@ -16,6 +16,9 @@ Release workflows build Linux x64, Windows x64, and an `aarch64-linux-android` b
 - Native `create` command, porting connected-component detection, `--mode edge-trim` erosion,
 background handling, and the deterministic component colors, with byte-identical component
 manifests and pixel-identical color maps.
+- Native `atlas-from-components` and `validate` commands. Components are cut from the color map
+by their unique color and packed with the shared layout options; validation compiles the bundled
+JSON Schemas into the binary, so manifests are checked without a Python runtime.
 - `native/scripts/check_parity.py` compares the native and Python CLIs (manifests, images, JSON
 reports, and failure exit codes) and runs as the `parity` job in `native-ci.yml`.
 - `atlas-from-components` command: the CLI counterpart of `build_atlas_from_components`, packing

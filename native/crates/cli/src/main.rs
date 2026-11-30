@@ -10,8 +10,9 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use uatlasgen_core::{
-    compose_atlas, create_component_map, discover_images, parse_size, write_component_map,
-    BuildOptions, ComponentMode, CreateOptions, Flip,
+    build_atlas_from_components, compose_atlas, create_component_map, discover_images, parse_size,
+    read_manifest, write_atlas, write_component_map, BuildOptions, ComponentAtlasOptions,
+    ComponentMode, CoreError, CreateOptions, Flip, ManifestKind,
 };
 
 #[derive(Debug, Parser)]
@@ -32,6 +33,10 @@ enum Command {
     Create(CreateArgs),
     /// Pack images into a texture atlas and write its JSON manifest
     Collage(CollageArgs),
+    /// Pack the components of a color map into a texture atlas
+    AtlasFromComponents(AtlasFromComponentsArgs),
+    /// Validate manifests against the bundled JSON Schemas
+    Validate(ValidateArgs),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -146,24 +151,9 @@ impl From<FlipValue> for Flip {
     }
 }
 
+/// Layout options shared by `collage` and `atlas-from-components`.
 #[derive(Debug, Args)]
-struct CollageArgs {
-    /// Input image paths (PNG, JPEG, JPEG XL, WebP, TGA, BMP, TIFF, GIF)
-    #[arg(
-        short = 'i',
-        long = "images",
-        value_name = "IMAGE",
-        num_args = 1..,
-        conflicts_with = "directory",
-        required_unless_present = "directory"
-    )]
-    images: Option<Vec<PathBuf>>,
-    /// Directory from which input images are collected
-    #[arg(short = 'd', long = "directory", value_name = "DIRECTORY")]
-    directory: Option<PathBuf>,
-    /// Include images in nested directories (requires --directory)
-    #[arg(short = 'r', long = "recursive")]
-    recursive: bool,
+struct PackingArgs {
     /// Output atlas PNG path
     #[arg(
         short = 'o',
@@ -207,9 +197,101 @@ struct CollageArgs {
     /// Maximum atlas dimensions as WIDTHxHEIGHT
     #[arg(short = 's', long = "size", value_name = "WIDTHxHEIGHT")]
     size: Option<String>,
+}
+
+impl PackingArgs {
+    fn options(&self, jobs: usize) -> Result<BuildOptions, CoreError> {
+        Ok(BuildOptions {
+            padding: self.padding,
+            allow_rotation: self.allow_rotation,
+            filling_position: self.filling_position.index(),
+            size: match self.size.as_deref() {
+                Some(value) => Some(parse_size(value)?),
+                None => None,
+            },
+            extrude: self.extrude,
+            trim: self.trim,
+            trim_threshold: self.trim_threshold,
+            rotate: self.rotate.degrees(),
+            flip: self.flip.into(),
+            pot: self.pot,
+            jobs,
+        })
+    }
+
+    fn validate(&self) -> Result<(), &'static str> {
+        if self.extrude > self.padding {
+            return Err("--extrude must be between zero and --padding");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Args)]
+struct CollageArgs {
+    /// Input image paths (PNG, JPEG, JPEG XL, WebP, TGA, BMP, TIFF, GIF)
+    #[arg(
+        short = 'i',
+        long = "images",
+        value_name = "IMAGE",
+        num_args = 1..,
+        conflicts_with = "directory",
+        required_unless_present = "directory"
+    )]
+    images: Option<Vec<PathBuf>>,
+    /// Directory from which input images are collected
+    #[arg(short = 'd', long = "directory", value_name = "DIRECTORY")]
+    directory: Option<PathBuf>,
+    /// Include images in nested directories (requires --directory)
+    #[arg(short = 'r', long = "recursive")]
+    recursive: bool,
+    #[command(flatten)]
+    packing: PackingArgs,
     /// Parallel image decoding workers; 0 uses the CPU count
     #[arg(short = 'j', long = "jobs", default_value_t = 1)]
     jobs: usize,
+    /// Emit a machine-readable JSON report on stdout
+    #[arg(long = "json")]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+struct AtlasFromComponentsArgs {
+    /// Color map produced by 'uatlasgen create'
+    color_map: PathBuf,
+    /// Component manifest (defaults to the color map path with a .json extension)
+    #[arg(short = 'm', long = "manifest", value_name = "MANIFEST")]
+    manifest: Option<PathBuf>,
+    #[command(flatten)]
+    packing: PackingArgs,
+    /// Emit a machine-readable JSON report on stdout
+    #[arg(long = "json")]
+    json: bool,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum KindValue {
+    Atlas,
+    Component,
+}
+
+impl From<KindValue> for ManifestKind {
+    fn from(value: KindValue) -> Self {
+        match value {
+            KindValue::Atlas => Self::Atlas,
+            KindValue::Component => Self::Component,
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+struct ValidateArgs {
+    /// Manifest file(s) to validate
+    #[arg(value_name = "MANIFEST", num_args = 1.., required = true)]
+    manifests: Vec<PathBuf>,
+    /// Expected manifest kind; detected from format when omitted
+    #[arg(short = 'k', long = "kind", value_enum)]
+    kind: Option<KindValue>,
     /// Emit a machine-readable JSON report on stdout
     #[arg(long = "json")]
     json: bool,
@@ -227,7 +309,7 @@ struct CreateReport {
 }
 
 #[derive(Debug, Serialize)]
-struct CollageReport {
+struct AtlasReport {
     command: &'static str,
     ok: bool,
     count: usize,
@@ -235,6 +317,25 @@ struct CollageReport {
     height: u32,
     atlas: String,
     manifest: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ValidateEntry {
+    path: String,
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct ValidateReport {
+    command: &'static str,
+    ok: bool,
+    results: Vec<ValidateEntry>,
 }
 
 /// Failure envelope; field order matches the Python CLI report.
@@ -250,6 +351,8 @@ fn main() -> ExitCode {
     match cli.command {
         Command::Create(args) => run_create(args),
         Command::Collage(args) => run_collage(args),
+        Command::AtlasFromComponents(args) => run_atlas_from_components(args),
+        Command::Validate(args) => run_validate(args),
     }
 }
 
@@ -342,44 +445,32 @@ fn run_create(args: CreateArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn jobs_value(jobs: usize) -> usize {
+    if jobs == 0 {
+        std::thread::available_parallelism()
+            .map(|value| value.get())
+            .unwrap_or(1)
+    } else {
+        jobs
+    }
+}
+
 fn run_collage(args: CollageArgs) -> ExitCode {
-    if args.extrude > args.padding {
-        return usage_error("--extrude must be between zero and --padding");
+    if let Err(message) = args.packing.validate() {
+        return usage_error(message);
     }
     if args.recursive && args.directory.is_none() {
         return usage_error("--recursive requires --directory");
     }
 
     let outcome = (|| {
-        let size = match args.size.as_deref() {
-            Some(value) => Some(parse_size(value)?),
-            None => None,
-        };
+        let options = args.packing.options(jobs_value(args.jobs))?;
         let paths = discover_images(
             args.images.as_deref(),
             args.directory.as_deref(),
             args.recursive,
         )?;
-        let options = BuildOptions {
-            padding: args.padding,
-            allow_rotation: args.allow_rotation,
-            filling_position: args.filling_position.index(),
-            size,
-            extrude: args.extrude,
-            trim: args.trim,
-            trim_threshold: args.trim_threshold,
-            rotate: args.rotate.degrees(),
-            flip: args.flip.into(),
-            pot: args.pot,
-            jobs: if args.jobs == 0 {
-                std::thread::available_parallelism()
-                    .map(|value| value.get())
-                    .unwrap_or(1)
-            } else {
-                args.jobs
-            },
-        };
-        compose_atlas(&paths, &args.output_atlas, &options)
+        compose_atlas(&paths, &args.packing.output_atlas, &options)
     })();
 
     let result = match outcome {
@@ -394,13 +485,13 @@ fn run_collage(args: CollageArgs) -> ExitCode {
     };
 
     if args.json {
-        let report = CollageReport {
+        let report = AtlasReport {
             command: "collage",
             ok: true,
             count: result.count,
             width: result.width,
             height: result.height,
-            atlas: args.output_atlas.to_string_lossy().into_owned(),
+            atlas: args.packing.output_atlas.to_string_lossy().into_owned(),
             manifest: result.manifest_path.to_string_lossy().into_owned(),
         };
         println!(
@@ -414,7 +505,135 @@ fn run_collage(args: CollageArgs) -> ExitCode {
         "Packed {} image(s) into {}x{} atlas.",
         result.count, result.width, result.height
     );
-    println!("Atlas:    {}", args.output_atlas.display());
+    println!("Atlas:    {}", args.packing.output_atlas.display());
     println!("Manifest: {}", result.manifest_path.display());
     ExitCode::SUCCESS
+}
+
+fn run_atlas_from_components(args: AtlasFromComponentsArgs) -> ExitCode {
+    if let Err(message) = args.packing.validate() {
+        return usage_error(message);
+    }
+    let atlas_name = args
+        .packing
+        .output_atlas
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "atlas.png".to_string());
+
+    let outcome = (|| {
+        let options = ComponentAtlasOptions {
+            manifest: args.manifest.as_deref(),
+            atlas_name: &atlas_name,
+            build: args.packing.options(1)?,
+        };
+        let built = build_atlas_from_components(&args.color_map, &options)?;
+        let manifest_path = write_atlas(&built, &args.packing.output_atlas)?;
+        Ok::<_, CoreError>((built, manifest_path))
+    })();
+
+    let (built, manifest_path) = match outcome {
+        Ok(value) => value,
+        Err(error) => {
+            return emit_failure(
+                "atlas-from-components",
+                args.json,
+                &format!("could not build atlas from components: {error}"),
+            );
+        }
+    };
+
+    if args.json {
+        let report = AtlasReport {
+            command: "atlas-from-components",
+            ok: true,
+            count: built.manifest.elements.len(),
+            width: built.image.width(),
+            height: built.image.height(),
+            atlas: args.packing.output_atlas.to_string_lossy().into_owned(),
+            manifest: manifest_path.to_string_lossy().into_owned(),
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("report is serializable")
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    println!(
+        "Packed {} component(s) into {}x{} atlas.",
+        built.manifest.elements.len(),
+        built.image.width(),
+        built.image.height()
+    );
+    println!("Atlas:    {}", args.packing.output_atlas.display());
+    println!("Manifest: {}", manifest_path.display());
+    ExitCode::SUCCESS
+}
+
+fn run_validate(args: ValidateArgs) -> ExitCode {
+    let kind = args.kind.map(ManifestKind::from);
+    let mut failed = false;
+    let mut results = Vec::with_capacity(args.manifests.len());
+    for path in &args.manifests {
+        let display = path.to_string_lossy().into_owned();
+        match read_manifest(path, kind) {
+            Ok(manifest) => {
+                let field = |name: &str| {
+                    manifest
+                        .get(name)
+                        .and_then(|value| value.as_str())
+                        .map(str::to_string)
+                };
+                let format = field("format");
+                let version = field("version");
+                if !args.json {
+                    println!(
+                        "OK: {} ({} version {})",
+                        path.display(),
+                        format.clone().unwrap_or_else(|| "None".to_string()),
+                        version.clone().unwrap_or_else(|| "None".to_string())
+                    );
+                }
+                results.push(ValidateEntry {
+                    path: display,
+                    ok: true,
+                    error: None,
+                    format,
+                    version,
+                });
+            }
+            Err(error) => {
+                failed = true;
+                let message = error.to_string();
+                if !args.json {
+                    eprintln!("FAIL: {}: {message}", path.display());
+                }
+                results.push(ValidateEntry {
+                    path: display,
+                    ok: false,
+                    error: Some(message),
+                    format: None,
+                    version: None,
+                });
+            }
+        }
+    }
+
+    if args.json {
+        let report = ValidateReport {
+            command: "validate",
+            ok: !failed,
+            results,
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("report is serializable")
+        );
+    }
+    if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
 }

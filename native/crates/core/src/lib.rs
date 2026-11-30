@@ -5,17 +5,22 @@
 //! the command-line tool and, later, a C ABI.
 
 mod atlas;
+mod component_atlas;
 mod components;
 mod create;
 mod decode;
 mod error;
 mod manifest;
 mod packing;
+mod schema;
 mod transform;
 
 pub use atlas::{
-    build_atlas, compose_atlas, discover_images, parse_size, BuildOptions, BuiltAtlas,
-    CollageResult,
+    build_atlas, build_atlas_from_images, compose_atlas, discover_images, parse_size, write_atlas,
+    BuildOptions, BuiltAtlas, CollageResult,
+};
+pub use component_atlas::{
+    build_atlas_from_components, extract_component_images, ComponentAtlasOptions,
 };
 pub use components::{
     component_colors, detect_components, hex_color, parse_background, trim_edges, Component,
@@ -33,3 +38,6 @@ pub use manifest::{
     COMPONENT_MANIFEST_VERSION,
 };
 pub use packing::{pack_auto, pack_rectangles, PackedRectangle, PackingError, Rectangle};
+pub use schema::{
+    detect_manifest_kind, read_manifest, read_manifest_file, validate_manifest, ManifestKind,
+};
