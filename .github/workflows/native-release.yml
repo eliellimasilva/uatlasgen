@@ -101,6 +101,11 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+      # The current cmdline-tools refuse to run on the runner's default JDK 11.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - uses: android-actions/setup-android@v3
       - name: Install NDK
         run: |
