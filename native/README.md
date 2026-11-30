@@ -98,9 +98,15 @@ Android cross-compilation locally:
 
 ```bash
 export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.0.12077973"
-cargo install cargo-ndk --locked
-cargo ndk -t arm64-v8a -p 24 build --release
+toolchain="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+export CC_aarch64_linux_android="$toolchain/aarch64-linux-android24-clang"
+export AR_aarch64_linux_android="$toolchain/llvm-ar"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+cargo build --release --target aarch64-linux-android --bin uatlasgen
 ```
+
+No `cargo-ndk` is needed: the crate graph is pure Rust, so pointing the linker
+at the NDK's clang is enough.
 
 The Android artifact is a standalone `aarch64` binary for Termux-style
 environments, not a library for an APK.
