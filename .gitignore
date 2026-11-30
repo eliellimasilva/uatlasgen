@@ -15,3 +15,6 @@ htmlcov/
 .vscode/
 .DS_Store
 .coverage.*
+
+# Native Rust build artifacts
+native/target/
