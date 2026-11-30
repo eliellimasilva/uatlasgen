@@ -1,0 +1,154 @@
+name: Native Release
+
+on:
+  push:
+    tags:
+      - "native-v*"
+
+permissions:
+  contents: write
+
+env:
+  NDK_VERSION: "27.0.12077973"
+
+defaults:
+  run:
+    working-directory: native
+
+jobs:
+  verify:
+    name: Verify tag and tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - name: Check tag matches the workspace version
+        run: |
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p')"
+          echo "workspace version: $version"
+          test "native-v$version" = "$GITHUB_REF_NAME"
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --all-targets
+
+  linux:
+    name: Build linux x64
+    needs: verify
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - run: cargo build --release --target x86_64-unknown-linux-gnu
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME#native-v}"
+          name="uatlasgen-${version}-x86_64-unknown-linux-gnu"
+          install -d "dist/$name"
+          install -m 755 target/x86_64-unknown-linux-gnu/release/uatlasgen "dist/$name/"
+          cp ../LICENSE ../README.md "dist/$name/"
+          test "$(./dist/$name/uatlasgen --version)" = "uatlasgen $version"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          rm -rf "dist/$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: native/dist/*.tar.gz
+          if-no-files-found: error
+
+  windows:
+    name: Build windows x64
+    needs: verify
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Package
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#native-v}"
+          name="uatlasgen-${version}-x86_64-pc-windows-msvc"
+          mkdir -p "dist/$name"
+          cp target/x86_64-pc-windows-msvc/release/uatlasgen.exe "dist/$name/"
+          cp ../LICENSE ../README.md "dist/$name/"
+          ./dist/$name/uatlasgen.exe --version
+          (cd dist && 7z a "$name.zip" "$name" > /dev/null)
+          rm -rf "dist/$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: native/dist/*.zip
+          if-no-files-found: error
+
+  android:
+    name: Build android aarch64
+    needs: verify
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK
+        run: |
+          sdkmanager "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - run: cargo install cargo-ndk --locked
+      - run: cargo ndk -t arm64-v8a -p 24 build --release
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME#native-v}"
+          name="uatlasgen-${version}-aarch64-linux-android"
+          binary="target/aarch64-linux-android/release/uatlasgen"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary" | grep -q "AArch64"
+          install -d "dist/$name"
+          install -m 755 "$binary" "dist/$name/"
+          cp ../LICENSE ../README.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          rm -rf "dist/$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64
+          path: native/dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: [linux, windows, android]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: List assets
+        run: ls -l artifacts
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#native-v}"
+          gh release create "$GITHUB_REF_NAME" artifacts/* \
+            --title "uAtlasGen native $version" \
+            --notes "Native Rust build of uAtlasGen. $(printf '%s' "$version")" \
+            --verify-tag

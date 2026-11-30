@@ -15,6 +15,7 @@ uAtlasGen is a command-line tool for analyzing image components, generating text
 - `export`: TexturePacker, Godot, libGDX, and Unity metadata exporters implemented.
 - `validate`: JSON Schema validation for atlas and component manifests implemented.
 - Public Python API (`uatlasgen.create_atlas`, `create_component_map`, `extract_elements`, `create_preview`, `export_metadata`, `load_manifest`) with typed result objects.
+- Native Rust implementation in [`native/`](native/README.md): a standalone `uatlasgen` binary with `collage`, currently covering Linux x64, Windows x64, and an Android arm64 (Termux) build. It writes manifests that are byte-identical to the Python ones and needs no C image libraries.
 
 ## Workflow
 

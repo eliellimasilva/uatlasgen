@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Native Rust implementation under `native/` with a `collage` command that produces atlases and
+manifests interchangeable with the Python package. It decodes JPEG XL with the pure-Rust
+`jxl-oxide`, so the build has no C dependencies and cross-compiles to Android without a codec SDK.
+Release workflows build Linux x64, Windows x64, and an `aarch64-linux-android` binary.
+- Native `create` command, porting connected-component detection, `--mode edge-trim` erosion,
+background handling, and the deterministic component colors, with byte-identical component
+manifests and pixel-identical color maps.
+- `native/scripts/check_parity.py` compares the native and Python CLIs (manifests, images, JSON
+reports, and failure exit codes) and runs as the `parity` job in `native-ci.yml`.
 - `atlas-from-components` command: the CLI counterpart of `build_atlas_from_components`, packing
 a color map's components into an atlas and writing its manifest without an intermediate
 directory of cropped images.
