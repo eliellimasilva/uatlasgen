@@ -8,9 +8,6 @@ on:
 permissions:
   contents: write
 
-env:
-  NDK_VERSION: "27.0.12077973"
-
 defaults:
   run:
     working-directory: native
@@ -101,16 +98,19 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      # The current cmdline-tools refuse to run on the runner's default JDK 11.
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v3
-      - name: Install NDK
+      # Use the NDK bundled with the runner image: the current cmdline-tools
+      # break both `android-actions/setup-android` and `sdkmanager tools`.
+      - name: Locate the preinstalled NDK
         run: |
-          sdkmanager "ndk;$NDK_VERSION" > /dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          sdk="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          ndk="${ANDROID_NDK_LATEST_HOME:-}"
+          if [ -z "$ndk" ]; then
+            ndk="$(ls -d "$sdk"/ndk/* | sort -V | tail -1)"
+          fi
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "using NDK $ndk"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
