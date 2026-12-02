@@ -19,8 +19,12 @@ manifests and pixel-identical color maps.
 - Native `atlas-from-components` and `validate` commands. Components are cut from the color map
 by their unique color and packed with the shared layout options; validation compiles the bundled
 JSON Schemas into the binary, so manifests are checked without a Python runtime.
+- Native `crop`, `preview`, and `export` commands, completing the port. Extraction undoes packing
+rotation and flips and supports `--restore-size`; exporters write TexturePacker, Godot, libGDX,
+and Unity metadata byte-identical to the Python output.
 - `native/scripts/check_parity.py` compares the native and Python CLIs (manifests, images, JSON
-reports, and failure exit codes) and runs as the `parity` job in `native-ci.yml`.
+reports, and failure exit codes) and runs as the `parity` job in `native-ci.yml`, which now
+installs the `jxl-gpl` decoder so the JPEG XL scenario runs in CI as well.
 - `atlas-from-components` command: the CLI counterpart of `build_atlas_from_components`, packing
 a color map's components into an atlas and writing its manifest without an intermediate
 directory of cropped images.

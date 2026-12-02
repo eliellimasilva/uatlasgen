@@ -59,6 +59,21 @@ def compare_pixels(first: Path, second: Path) -> None:
             raise ParityError(f"pixels differ in {first.name}")
 
 
+TEXT_SUFFIXES = (".json", ".tpsheet", ".atlas")
+
+
+def compare_artifact(name: str, python_file: Path, rust_file: Path) -> None:
+    """Compare byte-for-byte text metadata and pixel-for-pixel images."""
+    if python_file.suffix in TEXT_SUFFIXES:
+        if python_file.read_bytes() != rust_file.read_bytes():
+            raise ParityError(
+                f"{name}: {python_file.name} differs\n"
+                f"--- python\n{python_file.read_text()}\n--- rust\n{rust_file.read_text()}"
+            )
+    else:
+        compare_pixels(python_file, rust_file)
+
+
 def normalize_report(text: str, directory: Path) -> dict:
     return json.loads(text.replace(str(directory), "<out>"))
 
@@ -83,6 +98,22 @@ def run_steps(
     return stdout
 
 
+def compare_trees(name: str, python_dir: Path, rust_dir: Path) -> None:
+    """Compare every file written into an output directory."""
+    if not python_dir.is_dir() or not rust_dir.is_dir():
+        raise ParityError(f"{name}: missing output directory {python_dir.name}/")
+    python_files = sorted(path.relative_to(python_dir) for path in python_dir.rglob("*") if path.is_file())
+    rust_files = sorted(path.relative_to(rust_dir) for path in rust_dir.rglob("*") if path.is_file())
+    if python_files != rust_files:
+        raise ParityError(
+            f"{name}: {python_dir.name}/ contents differ\n"
+            f"python: {[str(path) for path in python_files]}\n"
+            f"rust:   {[str(path) for path in rust_files]}"
+        )
+    for relative in python_files:
+        compare_artifact(name, python_dir / relative, rust_dir / relative)
+
+
 def check_scenario(
     name: str,
     steps: list[tuple[list[str], int]],
@@ -102,16 +133,10 @@ def check_scenario(
         rust_dir, rust_stdout = outputs["rust"]
 
         for artifact in artifacts:
-            python_file = python_dir / artifact
-            rust_file = rust_dir / artifact
-            if artifact.endswith(".json"):
-                if python_file.read_bytes() != rust_file.read_bytes():
-                    raise ParityError(
-                        f"{name}: {artifact} differs\n"
-                        f"--- python\n{python_file.read_text()}\n--- rust\n{rust_file.read_text()}"
-                    )
-            else:
-                compare_pixels(python_file, rust_file)
+            if artifact.endswith("/"):
+                compare_trees(name, python_dir / artifact, rust_dir / artifact)
+                continue
+            compare_artifact(name, python_dir / artifact, rust_dir / artifact)
 
         if normalize_report(python_stdout, python_dir) != normalize_report(rust_stdout, rust_dir):
             raise ParityError(f"{name}: JSON reports differ\n--- python\n{python_stdout}\n--- rust\n{rust_stdout}")
@@ -174,6 +199,9 @@ def main() -> int:
     create = ["create", "--json"]
     component_atlas = ["atlas-from-components"]
     validate = ["validate", "--json"]
+    crop = ["crop", "--json"]
+    preview = ["preview", "--json"]
+    export = ["export", "--json"]
 
     scenarios: list[tuple[str, list[tuple[list[str], int]], list[str]]] = [
         (
@@ -267,6 +295,44 @@ def main() -> int:
             ["atlas.png", "atlas.json"],
         ),
         (
+            "crop-default",
+            [(collage, 0), (crop + ["atlas.png"], 0)],
+            ["cropped/"],
+        ),
+        (
+            "crop-restore-size",
+            [(collage + ["-t"], 0), (crop + ["atlas.png", "--restore-size", "-o", "restored"], 0)],
+            ["restored/"],
+        ),
+        (
+            "crop-transforms",
+            [
+                (collage + ["-t", "--rotate", "90", "--flip", "both", "-a", "-s", "512x512"], 0),
+                (crop + ["atlas.png", "--restore-size"], 0),
+            ],
+            ["cropped/"],
+        ),
+        (
+            "preview-no-labels",
+            [(collage, 0), (preview + ["atlas.png", "--no-labels"], 0)],
+            ["atlas.preview.png"],
+        ),
+        (
+            "export-all",
+            [(collage, 0), (export + ["atlas.json", "-f", "all"], 0)],
+            [
+                "exports/atlas.texturepacker.json",
+                "exports/atlas.tpsheet",
+                "exports/atlas.atlas",
+                "exports/atlas.unity.json",
+            ],
+        ),
+        (
+            "export-selected",
+            [(collage, 0), (export + ["atlas.json", "-f", "godot", "unity", "-o", "meta"], 0)],
+            ["meta/atlas.tpsheet", "meta/atlas.unity.json"],
+        ),
+        (
             "validate-manifests",
             [
                 (collage, 0),
@@ -306,6 +372,10 @@ def main() -> int:
         ),
         ("validate-missing-json", validate + ["missing.json"], 1),
         ("atlas-from-components-missing-map", component_atlas + ["missing.png", "-o", "atlas.png", "--json"], 1),
+        ("crop-missing-atlas-json", crop + ["missing.png"], 1),
+        ("crop-missing-atlas-text", ["crop", "missing.png"], 2),
+        ("preview-missing-atlas-json", preview + ["missing.png"], 1),
+        ("export-missing-manifest-json", export + ["missing.json"], 1),
     ]
 
     try:

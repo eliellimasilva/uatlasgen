@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 use jsonschema::Validator;
 use serde_json::Value;
 
+use crate::manifest::ATLAS_MANIFEST_FORMAT;
 use crate::CoreError;
 
 const ATLAS_SCHEMA_TEXT: &str =
@@ -175,6 +176,52 @@ pub fn read_manifest_file(path: &Path) -> Result<Value, CoreError> {
 pub fn read_manifest(path: &Path, kind: Option<ManifestKind>) -> Result<Value, CoreError> {
     let manifest = read_manifest_file(path)?;
     validate_manifest(&manifest, kind)?;
+    Ok(manifest)
+}
+
+/// Structural check of the fields `crop` and `preview` need.
+///
+/// This is intentionally lighter than schema validation, matching the Python
+/// `validate_atlas_structure`.
+pub fn validate_atlas_structure(manifest: &Value, require_elements: bool) -> Result<(), CoreError> {
+    let invalid = |message: &str| Err(CoreError::Invalid(message.to_string()));
+    if !manifest.is_object()
+        || manifest.get("format").and_then(Value::as_str) != Some(ATLAS_MANIFEST_FORMAT)
+    {
+        return invalid("unsupported or invalid atlas manifest");
+    }
+    let atlas = match manifest.get("atlas") {
+        Some(value) if value.is_object() => value,
+        _ => return invalid("manifest must contain atlas metadata"),
+    };
+    let elements = match manifest.get("elements") {
+        Some(value) if value.is_array() => value.as_array().expect("validated array"),
+        _ => return invalid("manifest must contain an elements list"),
+    };
+    if require_elements && elements.is_empty() {
+        return invalid("manifest must contain a non-empty elements list");
+    }
+    let dimension = |name: &str| {
+        atlas.get(name).and_then(|value| match value {
+            Value::Number(number) => number.as_i64(),
+            Value::String(text) => text.trim().parse::<i64>().ok(),
+            _ => None,
+        })
+    };
+    let (width, height) = match (dimension("width"), dimension("height")) {
+        (Some(width), Some(height)) => (width, height),
+        _ => return invalid("manifest atlas dimensions are invalid"),
+    };
+    if width <= 0 || height <= 0 {
+        return invalid("manifest atlas dimensions must be positive");
+    }
+    Ok(())
+}
+
+/// Read an atlas manifest and check its structure.
+pub fn load_atlas_manifest(path: &Path, require_elements: bool) -> Result<Value, CoreError> {
+    let manifest = read_manifest_file(path)?;
+    validate_atlas_structure(&manifest, require_elements)?;
     Ok(manifest)
 }
 

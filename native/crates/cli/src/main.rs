@@ -10,9 +10,10 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use uatlasgen_core::{
-    build_atlas_from_components, compose_atlas, create_component_map, discover_images, parse_size,
-    read_manifest, write_atlas, write_component_map, BuildOptions, ComponentAtlasOptions,
-    ComponentMode, CoreError, CreateOptions, Flip, ManifestKind,
+    build_atlas_from_components, compose_atlas, create_component_map, discover_images,
+    export_manifest, extract_atlas, parse_size, read_manifest, render_preview, write_atlas,
+    write_component_map, BuildOptions, ComponentAtlasOptions, ComponentMode, CoreError,
+    CreateOptions, Flip, ManifestKind, EXPORT_FORMATS,
 };
 
 #[derive(Debug, Parser)]
@@ -37,6 +38,12 @@ enum Command {
     AtlasFromComponents(AtlasFromComponentsArgs),
     /// Validate manifests against the bundled JSON Schemas
     Validate(ValidateArgs),
+    /// Extract atlas elements as PNG files
+    Crop(CropArgs),
+    /// Render an annotated preview of an atlas
+    Preview(PreviewArgs),
+    /// Export atlas metadata for game engines
+    Export(ExportArgs),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -297,6 +304,94 @@ struct ValidateArgs {
     json: bool,
 }
 
+#[derive(Debug, Args)]
+struct CropArgs {
+    /// Input atlas image
+    atlas: PathBuf,
+    /// Atlas manifest (defaults to the atlas path with a .json extension)
+    #[arg(short = 'm', long = "manifest", value_name = "MANIFEST")]
+    manifest: Option<PathBuf>,
+    /// Directory for extracted PNG files
+    #[arg(
+        short = 'o',
+        long = "output-dir",
+        value_name = "DIRECTORY",
+        default_value = "cropped"
+    )]
+    output_dir: PathBuf,
+    /// Restore original source dimensions for trimmed elements
+    #[arg(long = "restore-size")]
+    restore_size: bool,
+    /// Emit a machine-readable JSON report on stdout
+    #[arg(long = "json")]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+struct PreviewArgs {
+    /// Input atlas image
+    atlas: PathBuf,
+    /// Atlas manifest (defaults to the atlas path with a .json extension)
+    #[arg(short = 'm', long = "manifest", value_name = "MANIFEST")]
+    manifest: Option<PathBuf>,
+    /// Output preview PNG path (default: ATLAS.preview.png)
+    #[arg(short = 'o', long = "output", value_name = "PNG")]
+    output: Option<PathBuf>,
+    /// Hide element labels
+    #[arg(long = "no-labels")]
+    no_labels: bool,
+    /// Emit a machine-readable JSON report on stdout
+    #[arg(long = "json")]
+    json: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum ExportFormat {
+    Texturepacker,
+    Godot,
+    Libgdx,
+    Unity,
+    All,
+}
+
+impl ExportFormat {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Texturepacker => "texturepacker",
+            Self::Godot => "godot",
+            Self::Libgdx => "libgdx",
+            Self::Unity => "unity",
+            Self::All => "all",
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+struct ExportArgs {
+    /// uAtlasGen atlas manifest
+    manifest: PathBuf,
+    /// Export format(s); use 'all' for every format
+    #[arg(
+        short = 'f',
+        long = "format",
+        value_enum,
+        num_args = 1..,
+        default_value = "texturepacker"
+    )]
+    formats: Vec<ExportFormat>,
+    /// Directory for exported metadata
+    #[arg(
+        short = 'o',
+        long = "output-dir",
+        value_name = "DIRECTORY",
+        default_value = "exports"
+    )]
+    output_dir: PathBuf,
+    /// Emit a machine-readable JSON report on stdout
+    #[arg(long = "json")]
+    json: bool,
+}
+
 #[derive(Debug, Serialize)]
 struct CreateReport {
     command: &'static str,
@@ -317,6 +412,30 @@ struct AtlasReport {
     height: u32,
     atlas: String,
     manifest: String,
+}
+
+#[derive(Debug, Serialize)]
+struct CropReport {
+    command: &'static str,
+    ok: bool,
+    count: usize,
+    output_dir: String,
+}
+
+#[derive(Debug, Serialize)]
+struct PreviewReport {
+    command: &'static str,
+    ok: bool,
+    preview: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ExportReport {
+    command: &'static str,
+    ok: bool,
+    count: usize,
+    output_dir: String,
+    files: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -353,6 +472,9 @@ fn main() -> ExitCode {
         Command::Collage(args) => run_collage(args),
         Command::AtlasFromComponents(args) => run_atlas_from_components(args),
         Command::Validate(args) => run_validate(args),
+        Command::Crop(args) => run_crop(args),
+        Command::Preview(args) => run_preview(args),
+        Command::Export(args) => run_export(args),
     }
 }
 
@@ -636,4 +758,132 @@ fn run_validate(args: ValidateArgs) -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+fn run_crop(args: CropArgs) -> ExitCode {
+    let manifest = args
+        .manifest
+        .clone()
+        .unwrap_or_else(|| args.atlas.with_extension("json"));
+    let files = match extract_atlas(&args.atlas, &manifest, &args.output_dir, args.restore_size) {
+        Ok(files) => files,
+        Err(error) => {
+            return emit_failure(
+                "crop",
+                args.json,
+                &format!("could not extract atlas: {error}"),
+            );
+        }
+    };
+
+    if args.json {
+        let report = CropReport {
+            command: "crop",
+            ok: true,
+            count: files.len(),
+            output_dir: args.output_dir.to_string_lossy().into_owned(),
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("report is serializable")
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    println!(
+        "Extracted {} image(s) to {}.",
+        files.len(),
+        args.output_dir.display()
+    );
+    ExitCode::SUCCESS
+}
+
+fn run_preview(args: PreviewArgs) -> ExitCode {
+    let manifest = args
+        .manifest
+        .clone()
+        .unwrap_or_else(|| args.atlas.with_extension("json"));
+    let output = args.output.clone().unwrap_or_else(|| {
+        let stem = args
+            .atlas
+            .file_stem()
+            .map(|value| value.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "atlas".to_string());
+        args.atlas.with_file_name(format!("{stem}.preview.png"))
+    });
+    let preview = match render_preview(&args.atlas, &manifest, &output, !args.no_labels) {
+        Ok(path) => path,
+        Err(error) => {
+            return emit_failure(
+                "preview",
+                args.json,
+                &format!("could not render atlas preview: {error}"),
+            );
+        }
+    };
+
+    if args.json {
+        let report = PreviewReport {
+            command: "preview",
+            ok: true,
+            preview: preview.to_string_lossy().into_owned(),
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("report is serializable")
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    println!("Preview: {}", preview.display());
+    ExitCode::SUCCESS
+}
+
+fn run_export(args: ExportArgs) -> ExitCode {
+    let formats: Vec<String> = if args.formats.contains(&ExportFormat::All) {
+        EXPORT_FORMATS.iter().map(|name| name.to_string()).collect()
+    } else {
+        args.formats
+            .iter()
+            .map(|format| format.name().to_string())
+            .collect()
+    };
+    let files = match export_manifest(&args.manifest, &formats, &args.output_dir) {
+        Ok(files) => files,
+        Err(error) => {
+            return emit_failure(
+                "export",
+                args.json,
+                &format!("could not export atlas metadata: {error}"),
+            );
+        }
+    };
+
+    if args.json {
+        let report = ExportReport {
+            command: "export",
+            ok: true,
+            count: files.len(),
+            output_dir: args.output_dir.to_string_lossy().into_owned(),
+            files: files
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect(),
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("report is serializable")
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    println!(
+        "Exported {} metadata file(s) to {}.",
+        files.len(),
+        args.output_dir.display()
+    );
+    for path in &files {
+        println!("  {}", path.display());
+    }
+    ExitCode::SUCCESS
 }

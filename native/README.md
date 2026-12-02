@@ -38,9 +38,16 @@ Implemented:
   as `collage`.
 - `validate`: checks atlas and component manifests against the JSON Schemas
   bundled with the Python package, which are compiled into the binary.
+- `crop`: manifest-driven extraction of every element as a PNG, undoing
+  packing rotation and flips, with `--restore-size` for trimmed elements.
+- `preview`: annotated bounds overlay, pixel-identical to the Python renderer
+  with `--no-labels`; labels use an embedded bitmap font, so their glyphs are
+  not byte-comparable with Pillow's default font.
+- `export`: TexturePacker, Godot, libGDX, and Unity metadata, byte-identical to
+  the Python output (`-f all` writes every format).
 - `--json` reports identical to the Python CLI (same envelope and keys).
 
-Not yet ported: `crop`, `preview`, and `export`.
+Every Python subcommand now has a native counterpart.
 
 Parity is checked directly against the Python implementation: for the same
 inputs, the manifests are byte-identical and the images pixel-identical
@@ -56,6 +63,9 @@ uatlasgen create sprites.png color_map.png
 uatlasgen create sprites.png color_map.png --mode edge-trim --edge-trim 2 --json
 uatlasgen atlas-from-components color_map.png -o component_atlas.png --json
 uatlasgen validate atlas.json component_map.json --json
+uatlasgen crop atlas.png --restore-size -o sprites --json
+uatlasgen preview atlas.png --no-labels
+uatlasgen export atlas.json -f all -o exports --json
 uatlasgen collage -i leaf_01.png leaf_02.png -o vegetation_atlas.png
 uatlasgen collage -d ./vegetation/ -r -o vegetation_atlas.png --json
 uatlasgen collage -d ./vegetation/ -o atlas.png -p 2 -e 1 -t --pot -a -f 1 -j 4

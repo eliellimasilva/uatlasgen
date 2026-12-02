@@ -10,8 +10,11 @@ mod components;
 mod create;
 mod decode;
 mod error;
+mod exporters;
+mod extraction;
 mod manifest;
 mod packing;
+mod preview;
 mod schema;
 mod transform;
 
@@ -31,6 +34,8 @@ pub use create::{
 };
 pub use decode::{is_supported_extension, load_rgba, SUPPORTED_EXTENSIONS};
 pub use error::CoreError;
+pub use exporters::{export_manifest, EXPORT_FORMATS};
+pub use extraction::extract_atlas;
 pub use manifest::{
     write_component_manifest, write_manifest, AtlasElement, AtlasInfo, AtlasManifest,
     AtlasSettings, Bounds, ComponentEntry, ComponentManifest, ComponentSettings, Flip, Size, Uv,
@@ -38,6 +43,8 @@ pub use manifest::{
     COMPONENT_MANIFEST_VERSION,
 };
 pub use packing::{pack_auto, pack_rectangles, PackedRectangle, PackingError, Rectangle};
+pub use preview::render_preview;
 pub use schema::{
-    detect_manifest_kind, read_manifest, read_manifest_file, validate_manifest, ManifestKind,
+    detect_manifest_kind, load_atlas_manifest, read_manifest, read_manifest_file,
+    validate_atlas_structure, validate_manifest, ManifestKind,
 };
