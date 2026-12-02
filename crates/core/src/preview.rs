@@ -1,8 +1,7 @@
 //! Annotated atlas previews (the `preview` command).
 //!
-//! Bounds and labels are drawn over a copy of the atlas. With `labels` disabled
-//! the output is pixel-identical to the Python renderer; labels use an embedded
-//! bitmap font, so their glyphs differ from Pillow's default font.
+//! Bounds and labels are drawn over a copy of the atlas. Labels use an embedded
+//! bitmap font.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -53,7 +52,7 @@ fn paint(overlay: &mut RgbaImage, x: i64, y: i64, pixel: Rgba<u8>) {
     }
 }
 
-/// Draw a `width`-pixel rectangle outline, matching Pillow's `ImageDraw`.
+/// Draw a `width`-pixel rectangle outline.
 fn outline(
     overlay: &mut RgbaImage,
     x: i64,

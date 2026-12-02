@@ -1,7 +1,7 @@
 //! Pixel transforms applied before packing.
 //!
-//! Order matches the Python pipeline: trim, flip, forced rotation, then the
-//! optional packing rotation.
+//! Order of operations: trim, flip, forced rotation, then the optional packing
+//! rotation.
 
 use image::imageops;
 use image::RgbaImage;

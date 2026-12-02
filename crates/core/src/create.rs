@@ -44,7 +44,7 @@ impl ComponentMode {
     }
 }
 
-/// Options for `create`, mirroring the Python keyword arguments.
+/// Options for `create`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreateOptions {
     pub threshold: u8,
@@ -194,7 +194,7 @@ pub fn create_component_map(
 
 /// Write the color map and its manifest, returning the manifest path.
 ///
-/// The manifest records the color-map basename, matching the Python `save()`.
+/// The manifest records the color-map basename.
 pub fn write_component_map(
     result: &mut ComponentMap,
     output: &Path,

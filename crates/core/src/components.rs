@@ -188,7 +188,7 @@ pub fn parse_background(value: &str) -> Result<[u8; 4], String> {
     Ok([channel(0..2), channel(2..4), channel(4..6), 255])
 }
 
-/// Python's `colorsys.hsv_to_rgb`, kept operation-for-operation for parity.
+/// Convert HSV to RGB.
 fn hsv_to_rgb(hue: f64, saturation: f64, value: f64) -> [f64; 3] {
     if saturation == 0.0 {
         return [value, value, value];
@@ -209,9 +209,8 @@ fn hsv_to_rgb(hue: f64, saturation: f64, value: f64) -> [f64; 3] {
 }
 
 fn to_channel(value: f64) -> u8 {
-    // Python `round()` breaks ties to even, so `round_ties_even` is required for
-    // identical identifiers. Plain multiplication (not `mul_add`) keeps the
-    // intermediate rounding identical to Python's float arithmetic.
+    // Round half to even; plain multiplication (not `mul_add`) keeps the
+    // intermediate rounding consistent.
     (value * 255.0).round_ties_even().clamp(0.0, 255.0) as u8
 }
 
@@ -309,7 +308,7 @@ mod tests {
         }];
         let colors = component_colors(&components, [0, 0, 0]);
         assert_ne!(colors[0], [0, 0, 0]);
-        // First identifier of the golden-ratio sequence, matching Python.
+        // First identifier of the golden-ratio sequence.
         assert_eq!(hex_color(colors[0]), "#2460F2");
     }
 

@@ -58,7 +58,7 @@ fn validator(kind: ManifestKind) -> &'static Validator {
     }
 }
 
-/// Python-style `repr` for the values that can appear in `format`.
+/// Render a value as a repr-style string for error messages.
 fn repr(value: Option<&Value>) -> String {
     match value {
         None => "None".to_string(),
@@ -179,8 +179,7 @@ pub fn read_manifest(path: &Path, kind: Option<ManifestKind>) -> Result<Value, C
 
 /// Structural check of the fields `crop` and `preview` need.
 ///
-/// This is intentionally lighter than schema validation, matching the Python
-/// `validate_atlas_structure`.
+/// This is intentionally lighter than schema validation.
 pub fn validate_atlas_structure(manifest: &Value, require_elements: bool) -> Result<(), CoreError> {
     let invalid = |message: &str| Err(CoreError::Invalid(message.to_string()));
     if !manifest.is_object()

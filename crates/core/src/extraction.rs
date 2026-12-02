@@ -14,7 +14,7 @@ use crate::CoreError;
 
 const SUPPORTED_ROTATIONS: [i64; 4] = [0, 90, 180, 270];
 
-/// Read an integer the way Python's `int()` does for JSON numbers and strings.
+/// Read an integer from a JSON number or string.
 pub(crate) fn as_int(value: &Value) -> Option<i64> {
     match value {
         Value::Number(number) => number

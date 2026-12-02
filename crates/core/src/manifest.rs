@@ -1,8 +1,6 @@
 //! Atlas manifest structures and JSON serialization.
 //!
-//! Field names and ordering mirror the Python implementation, and the file is
-//! written as two-space indented JSON with a trailing newline so both
-//! implementations produce byte-identical manifests for the same inputs.
+//! The file is written as two-space indented JSON with a trailing newline.
 
 use std::fs;
 use std::path::Path;

@@ -75,7 +75,7 @@ impl Frame {
     }
 }
 
-/// Derive unique output names from element sources, matching the Python rules.
+/// Derive unique output names from element sources.
 fn unique_names(manifest: &AtlasManifest, keep_extension: bool) -> HashMap<usize, String> {
     let mut names = HashMap::new();
     let mut used: Vec<String> = Vec::new();

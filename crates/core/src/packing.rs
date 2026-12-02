@@ -246,8 +246,7 @@ pub fn pack_rectangles(
                     direction[0],
                     direction[1],
                 ];
-                // Strict comparison keeps the first candidate on ties, matching
-                // Python's `min()` over an ordered candidate list.
+                // Strict comparison keeps the first candidate on ties.
                 let better = match &best {
                     None => true,
                     Some(candidate) => score < candidate.score,
@@ -306,7 +305,7 @@ pub fn power_of_two_at_least(value: u32) -> u32 {
     result
 }
 
-/// Max auto-size scan limit, matching the Python implementation.
+/// Max auto-size scan limit.
 pub const MAX_AUTO_DIMENSION: u32 = 16384;
 
 /// Find the smallest-area power-of-two bin that fits every rectangle.
