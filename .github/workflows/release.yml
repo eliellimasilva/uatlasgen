@@ -2,83 +2,151 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags:
+      - "v*"
 
 permissions:
   contents: write
 
 jobs:
   verify:
-    runs-on: ubuntu-24.04
+    name: Verify tag and tests
+    runs-on: ubuntu-22.04
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.12"
-      - name: Install package and development dependencies
-        run: python -m pip install -e ".[dev,jxl-gpl,fast]"
-      - name: Lint
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check tag matches the workspace version
         run: |
-          ruff check src tests benchmarks
-          ruff format --check src tests benchmarks
-      - name: Type check
-        run: mypy src
-      - name: Run tests
-        run: python -m pytest -q
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p')"
+          echo "workspace version: $version"
+          test "v$version" = "$GITHUB_REF_NAME"
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --all-targets
 
-  build:
+  linux:
+    name: Build linux x64
     needs: verify
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.12"
-      - name: Verify tag matches package version
-        env:
-          GITHUB_REF_NAME: ${{ github.ref_name }}
+          targets: x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target x86_64-unknown-linux-gnu
+      - name: Package
         run: |
-          python - <<'PY'
-          import os
-          import pathlib
-          import re
+          version="${GITHUB_REF_NAME#v}"
+          name="uatlasgen-${version}-x86_64-unknown-linux-gnu"
+          install -d "dist/$name"
+          install -m 755 target/x86_64-unknown-linux-gnu/release/uatlasgen "dist/$name/"
+          cp LICENSE README.md "dist/$name/"
+          test "$(./dist/$name/uatlasgen --version)" = "uatlasgen $version"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          rm -rf "dist/$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: dist/*.tar.gz
+          if-no-files-found: error
 
-          tag = os.environ["GITHUB_REF_NAME"].lstrip("v")
-          text = pathlib.Path("pyproject.toml").read_text(encoding="utf-8")
-          version = re.search(r'^version = "([^"]+)"', text, re.MULTILINE).group(1)
-          if tag != version:
-              raise SystemExit("tag %s does not match package version %s" % (tag, version))
-          PY
-      - name: Build distributions
-        run: |
-          python -m pip install build twine
-          python -m build
-          python -m twine check dist/*
-      - name: Upload distributions
-        uses: actions/upload-artifact@v4
+  windows:
+    name: Build windows x64
+    needs: verify
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          name: distributions
-          path: dist/
-      - name: Create GitHub release
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Package
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          name="uatlasgen-${version}-x86_64-pc-windows-msvc"
+          mkdir -p "dist/$name"
+          cp target/x86_64-pc-windows-msvc/release/uatlasgen.exe "dist/$name/"
+          cp LICENSE README.md "dist/$name/"
+          ./dist/$name/uatlasgen.exe --version
+          (cd dist && 7z a "$name.zip" "$name" > /dev/null)
+          rm -rf "dist/$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*.zip
+          if-no-files-found: error
+
+  android:
+    name: Build android aarch64
+    needs: verify
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      # Use the NDK bundled with the runner image: the current cmdline-tools
+      # break both `android-actions/setup-android` and `sdkmanager tools`.
+      - name: Locate the preinstalled NDK
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          ndk="${ANDROID_NDK_LATEST_HOME:-}"
+          if [ -z "$ndk" ]; then
+            ndk="$(ls -d "$sdk"/ndk/* | sort -V | tail -1)"
+          fi
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "using NDK $ndk"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Cross-compile
+        run: |
+          toolchain="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$toolchain/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$toolchain/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          cargo build --release --target aarch64-linux-android --bin uatlasgen
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          name="uatlasgen-${version}-aarch64-linux-android"
+          binary="target/aarch64-linux-android/release/uatlasgen"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary" | grep -q "AArch64"
+          install -d "dist/$name"
+          install -m 755 "$binary" "dist/$name/"
+          cp LICENSE README.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          rm -rf "dist/$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: [linux, windows, android]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: List assets
+        run: ls -l artifacts
+      - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/* --generate-notes
-
-  publish-pypi:
-    needs: build
-    runs-on: ubuntu-24.04
-    environment: pypi
-    permissions:
-      id-token: write
-    steps:
-      - name: Download distributions
-        uses: actions/download-artifact@v4
-        with:
-          name: distributions
-          path: dist/
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" artifacts/* \
+            --title "uAtlasGen $version" \
+            --generate-notes \
+            --verify-tag

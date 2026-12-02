@@ -1,4 +1,0 @@
-# Base runtime dependencies. Optional extras and development tooling are
-# declared in pyproject.toml; install with: python -m pip install -e ".[dev]"
-Pillow>=10.0
-jsonschema>=4.0

@@ -1,20 +1,6 @@
-__pycache__/
-*.py[cod]
-uv.lock
-*.egg-info/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.venv/
-venv/
-build/
+/target/
 dist/
-.coverage
-htmlcov/
+artifacts/
 .idea/
 .vscode/
 .DS_Store
-.coverage.*
-
-# Native Rust build artifacts
-native/target/

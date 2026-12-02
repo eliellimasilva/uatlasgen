@@ -1,1 +1,0 @@
-"""Rectangle packing algorithms."""

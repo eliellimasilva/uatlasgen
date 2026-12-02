@@ -5,51 +5,64 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-02
+
+The Rust implementation is now the only implementation. The Python package was the reference
+implementation used to validate the port and has been removed, so nothing in the repository
+needs a Python runtime.
 
 ### Added
 
-- Native Rust implementation under `native/` with a `collage` command that produces atlases and
-manifests interchangeable with the Python package. It decodes JPEG XL with the pure-Rust
-`jxl-oxide`, so the build has no C dependencies and cross-compiles to Android without a codec SDK.
-Release workflows build Linux x64, Windows x64, and an `aarch64-linux-android` binary.
-- Native `create` command, porting connected-component detection, `--mode edge-trim` erosion,
-background handling, and the deterministic component colors, with byte-identical component
-manifests and pixel-identical color maps.
-- Native `atlas-from-components` and `validate` commands. Components are cut from the color map
-by their unique color and packed with the shared layout options; validation compiles the bundled
-JSON Schemas into the binary, so manifests are checked without a Python runtime.
-- Native `crop`, `preview`, and `export` commands, completing the port. Extraction undoes packing
-rotation and flips and supports `--restore-size`; exporters write TexturePacker, Godot, libGDX,
-and Unity metadata byte-identical to the Python output.
-- `native/scripts/check_parity.py` compares the native and Python CLIs (manifests, images, JSON
-reports, and failure exit codes) and runs as the `parity` job in `native-ci.yml`, which now
-installs the `jxl-gpl` decoder so the JPEG XL scenario runs in CI as well.
-- `atlas-from-components` command: the CLI counterpart of `build_atlas_from_components`, packing
-a color map's components into an atlas and writing its manifest without an intermediate
-directory of cropped images.
-- `--json` on `create`, `collage`, `atlas-from-components`, `crop`, `preview`, and `export`.
-Every command now prints one JSON object with `command`, `ok`, and command-specific fields;
+- `uatlasgen` Rust binary covering every command: `create`, `collage`, `atlas-from-components`,
+`validate`, `crop`, `preview`, and `export`. JPEG XL is decoded with the pure-Rust `jxl-oxide`,
+so the build has no C dependencies and cross-compiles to Android without a codec SDK.
+- `collage`: input discovery (explicit paths or directory, optional recursion), trimming with
+threshold, flip, forced rotation, automatic 90-degree packing rotation, edge extrusion,
+power-of-two sizing, MaxRects packing with the Best Short Side Fit heuristic, atlas PNG, and
+manifest `1.2`.
+- `create`: connected-component detection with 4/8 connectivity, threshold, `--mode edge-trim`
+erosion, background parsing, deterministic component colors, color map PNG, and component
+manifest `1.0`.
+- `atlas-from-components`: cuts each manifest component out of its color map by the unique
+component color and packs the pieces as `component_<id>.png`, without an intermediate directory
+of cropped images.
+- `validate`: checks atlas and component manifests against the bundled JSON Schemas, which are
+compiled into the binary.
+- `crop`: manifest-driven extraction of every element as a PNG, undoing packing rotation and
+flips, with `--restore-size` for trimmed elements.
+- `preview`: annotated bounds overlay with an embedded bitmap-font label; `--no-labels` renders
+only the bounds.
+- `export`: TexturePacker, Godot, libGDX, and Unity metadata (`-f all` writes every format).
+- `--json` on every command: one JSON object with `command`, `ok`, and command-specific fields;
 failures print `ok: false` plus an `error` message and exit with status `1`.
-- Tests covering the atlases packed from a color map, the JSON reports, the background/color
-collision, and the full `--mode edge-trim` pipeline on a JPEG XL sample.
+- Tests covering packing, transforms, component detection, manifest schemas, extraction, preview
+rendering, exporters, and the full `--mode edge-trim` pipeline on a JPEG XL sample.
 
 ### Changed
 
-- `validate --json` now emits `{"command": "validate", "ok": ..., "results": [...]}` instead of a
+- The workspace moved from `native/` to the repository root: `crates/core` holds the library and
+`crates/cli` the `uatlasgen` binary.
+- Release tags are `v*` and build `uatlasgen-<version>-<triple>` archives for Linux x64, Windows
+x64, and Android arm64. The separate `native-v*` tag series is gone.
+- Manifest formats are unchanged: `atlas-manifest-1.2` and `component-manifest-1.0` are still the
+schemas, now embedded from `crates/core/schemas`.
+- `validate --json` emits `{"command": "validate", "ok": ..., "results": [...]}` instead of a
 bare array, matching the report shape of the other commands.
 - Component colors never reuse the color-map background color, which previously made background
 pixels inside a component's bounds indistinguishable from the component itself.
-- CI installs the prebuilt `jxl-gpl` decoder on Python 3.10+ and keeps `jxlpy` only on 3.9, where
-no wheel exists. `jxlpy` no longer builds against current `libjxl` on 3.13/3.14, which had been
-failing the test matrix.
+
+### Removed
+
+- The Python package `src/uatlasgen`, its pytest suite, the Python benchmarks, `pyproject.toml`,
+`MANIFEST.in`, `requirements.txt`, and the workflows that tested and published it to PyPI.
+- `native/scripts/check_parity.py`, which compared the native CLI with the removed Python CLI.
 
 ### Fixed
 
-- A component manifest whose component color equals its recorded background color is now rejected
-with an explanatory `ManifestError` instead of an unrelated "color is not present" failure.
-- JPEG XL decoder errors name the file being opened, so a missing optional decoder points at the
-specific input instead of a generic message.
+- A component manifest whose component color equals its recorded background color is rejected with
+an explanatory `ManifestError` instead of an unrelated "color is not present" failure.
+- JPEG XL decoder errors name the file being opened, so a decoding failure points at the specific
+input instead of a generic message.
 
 ## [0.2.0] - 2026-11-29
 
