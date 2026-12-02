@@ -145,6 +145,11 @@ jobs:
     name: Publish GitHub release
     needs: [linux, windows, android]
     runs-on: ubuntu-22.04
+    # Artifacts are downloaded into the repository root, so these steps must not
+    # run from the `native` working directory.
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
