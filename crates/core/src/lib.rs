@@ -35,7 +35,7 @@ pub use create::{
 pub use decode::{is_supported_extension, load_rgba, SUPPORTED_EXTENSIONS};
 pub use error::CoreError;
 pub use exporters::{export_manifest, EXPORT_FORMATS};
-pub use extraction::extract_atlas;
+pub use extraction::{extract_atlas, extract_components};
 pub use manifest::{
     write_component_manifest, write_manifest, AtlasElement, AtlasInfo, AtlasManifest,
     AtlasSettings, Bounds, ComponentEntry, ComponentManifest, ComponentSettings, Flip, Size, Uv,

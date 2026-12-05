@@ -8,7 +8,8 @@ use image::{imageops, ImageFormat, RgbaImage};
 use serde_json::Value;
 
 use crate::decode::load_rgba;
-use crate::schema::load_atlas_manifest;
+use crate::manifest::ComponentManifest;
+use crate::schema::{detect_manifest_kind, load_atlas_manifest, read_manifest, read_manifest_file};
 use crate::transform::{flip, rotate_clockwise};
 use crate::CoreError;
 
@@ -155,6 +156,79 @@ fn restore_element_size(
     Ok(canvas)
 }
 
+/// Extract the bounding box of every component described by a component manifest.
+///
+/// This lets `crop` consume the manifests produced by `create`: each component is
+/// cut out of the supplied image (which is usually the original source image or
+/// the color map) using its recorded bounds.
+pub fn extract_components(
+    image_path: &Path,
+    manifest_path: &Path,
+    output_dir: &Path,
+) -> Result<Vec<PathBuf>, CoreError> {
+    let manifest_value =
+        read_manifest(manifest_path, Some(crate::schema::ManifestKind::Component))?;
+    let manifest: ComponentManifest = serde_json::from_value(manifest_value)
+        .map_err(|error| CoreError::Invalid(format!("invalid component manifest: {error}")))?;
+    let image = load_rgba(image_path)?;
+    if (image.width(), image.height()) != (manifest.image.width, manifest.image.height) {
+        return Err(CoreError::Invalid(format!(
+            "image dimensions do not match manifest: image is {}x{}, manifest says {}x{}",
+            image.width(),
+            image.height(),
+            manifest.image.width,
+            manifest.image.height
+        )));
+    }
+    if manifest.components.is_empty() {
+        return Err(CoreError::Invalid(
+            "component manifest has no components".to_string(),
+        ));
+    }
+
+    fs::create_dir_all(output_dir).map_err(|error| CoreError::io(output_dir, error))?;
+    let mut outputs = Vec::with_capacity(manifest.components.len());
+    let mut filenames: HashSet<String> = HashSet::new();
+    for entry in &manifest.components {
+        let x = i64::from(entry.bounds.x);
+        let y = i64::from(entry.bounds.y);
+        let width = i64::from(entry.bounds.width);
+        let height = i64::from(entry.bounds.height);
+        if width <= 0 || height <= 0 {
+            return Err(CoreError::Invalid(format!(
+                "component {} has invalid bounds",
+                entry.id
+            )));
+        }
+        if x < 0 || y < 0 {
+            return Err(CoreError::Invalid(format!(
+                "component {} has out-of-range bounds",
+                entry.id
+            )));
+        }
+        if x + width > i64::from(image.width()) || y + height > i64::from(image.height()) {
+            return Err(CoreError::Invalid(format!(
+                "component {} bounds exceed the image",
+                entry.id
+            )));
+        }
+        let filename = format!("component_{}.png", entry.id);
+        if !filenames.insert(filename.to_lowercase()) {
+            return Err(CoreError::Invalid(format!(
+                "multiple components map to the same output filename: {filename}"
+            )));
+        }
+        let cropped =
+            imageops::crop_imm(&image, x as u32, y as u32, width as u32, height as u32).to_image();
+        let destination = output_dir.join(&filename);
+        cropped
+            .save_with_format(&destination, ImageFormat::Png)
+            .map_err(|error| CoreError::io(&destination, error))?;
+        outputs.push(destination);
+    }
+    Ok(outputs)
+}
+
 struct Extracted {
     x: u32,
     y: u32,
@@ -173,6 +247,11 @@ pub fn extract_atlas(
     output_dir: &Path,
     restore_size: bool,
 ) -> Result<Vec<PathBuf>, CoreError> {
+    let manifest_value = read_manifest_file(manifest_path)?;
+    let kind = detect_manifest_kind(&manifest_value)?;
+    if kind == crate::schema::ManifestKind::Component {
+        return extract_components(atlas_path, manifest_path, output_dir);
+    }
     let manifest = load_atlas_manifest(manifest_path, true)?;
     let metadata = manifest
         .get("atlas")

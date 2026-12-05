@@ -39,6 +39,10 @@ pub struct BuildOptions {
     pub pot: bool,
     /// Decoding workers; `0` uses every available CPU.
     pub jobs: usize,
+    /// Keep the input path (normalized) as the manifest `source` instead of its basename.
+    pub preserve_names: bool,
+    /// Optional explicit manifest source names, one per input path.
+    pub names: Option<Vec<String>>,
 }
 
 impl Default for BuildOptions {
@@ -55,6 +59,8 @@ impl Default for BuildOptions {
             flip: Flip::None,
             pot: false,
             jobs: 1,
+            preserve_names: false,
+            names: None,
         }
     }
 }
@@ -190,11 +196,25 @@ struct Prepared {
     trim: Option<Bounds>,
 }
 
-fn prepare(path: &Path, options: &BuildOptions) -> Result<Prepared, CoreError> {
-    let name = path
-        .file_name()
-        .map(|value| value.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "image.png".to_string());
+fn source_name(path: &Path, options: &BuildOptions) -> String {
+    if options.preserve_names {
+        let normalized = path.to_string_lossy().replace('\\', "/");
+        if !normalized.is_empty() {
+            return normalized;
+        }
+    } else if let Some(name) = path.file_name() {
+        return name.to_string_lossy().into_owned();
+    }
+    "image.png".to_string()
+}
+
+fn prepare(path: &Path, options: &BuildOptions, index: usize) -> Result<Prepared, CoreError> {
+    let name = options
+        .names
+        .as_ref()
+        .and_then(|names| names.get(index).cloned())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| source_name(path, options));
     prepare_image(name, load_rgba(path)?, options).map_err(|error| match error {
         // Keep the source path in image errors raised while transforming it.
         CoreError::Invalid(message) => CoreError::Invalid(format!("{}: {message}", path.display())),
@@ -235,7 +255,11 @@ fn prepare_image(
 
 fn load_sources(paths: &[PathBuf], options: &BuildOptions) -> Result<Vec<Prepared>, CoreError> {
     if options.jobs <= 1 || paths.len() <= 1 {
-        return paths.iter().map(|path| prepare(path, options)).collect();
+        return paths
+            .iter()
+            .enumerate()
+            .map(|(index, path)| prepare(path, options, index))
+            .collect();
     }
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(options.jobs)
@@ -244,7 +268,8 @@ fn load_sources(paths: &[PathBuf], options: &BuildOptions) -> Result<Vec<Prepare
     pool.install(|| {
         paths
             .par_iter()
-            .map(|path| prepare(path, options))
+            .enumerate()
+            .map(|(index, path)| prepare(path, options, index))
             .collect::<Result<Vec<Prepared>, CoreError>>()
     })
 }

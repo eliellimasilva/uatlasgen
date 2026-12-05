@@ -223,6 +223,8 @@ impl PackingArgs {
             flip: self.flip.into(),
             pot: self.pot,
             jobs,
+            preserve_names: false,
+            names: None,
         })
     }
 
@@ -257,6 +259,9 @@ struct CollageArgs {
     /// Parallel image decoding workers; 0 uses the CPU count
     #[arg(short = 'j', long = "jobs", default_value_t = 1)]
     jobs: usize,
+    /// Preserve input paths in the manifest source field instead of basenames
+    #[arg(long = "preserve-names")]
+    preserve_names: bool,
     /// Emit a machine-readable JSON report on stdout
     #[arg(long = "json")]
     json: bool,
@@ -586,12 +591,30 @@ fn run_collage(args: CollageArgs) -> ExitCode {
     }
 
     let outcome = (|| {
-        let options = args.packing.options(jobs_value(args.jobs))?;
+        let mut options = args.packing.options(jobs_value(args.jobs))?;
+        options.preserve_names = args.preserve_names;
         let paths = discover_images(
             args.images.as_deref(),
             args.directory.as_deref(),
             args.recursive,
         )?;
+        if args.preserve_names {
+            let names = paths
+                .iter()
+                .map(|path| {
+                    if let Some(root) = args.directory.as_deref() {
+                        if let Ok(relative) = path.strip_prefix(root) {
+                            let normalized = relative.to_string_lossy().replace('\\', "/");
+                            if !normalized.is_empty() {
+                                return normalized;
+                            }
+                        }
+                    }
+                    path.to_string_lossy().replace('\\', "/")
+                })
+                .collect();
+            options.names = Some(names);
+        }
         compose_atlas(&paths, &args.packing.output_atlas, &options)
     })();
 

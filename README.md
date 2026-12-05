@@ -135,6 +135,7 @@ uatlasgen collage -d ./vegetation/ -r -o vegetation_atlas.png
 | `--pot` | Round the output atlas dimensions up to powers of two. |
 | `-s, --size` | Maximum atlas dimensions in `WIDTHxHEIGHT` format. |
 | `-j, --jobs` | Parallel image decoding workers; `0` uses the CPU count. Default: `1`. |
+| `--preserve-names` | Record input paths (relative to the input directory for `-d`) in the manifest `source` field instead of reducing them to basenames. |
 
 The two input modes are mutually exclusive. Recursive discovery is only
 available with `--directory`. Directory results are sorted deterministically;
